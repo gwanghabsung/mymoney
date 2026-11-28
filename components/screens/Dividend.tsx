@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { saveDividendGoal, useAccounts, useCategories, useDividendGoal, useDividendTx, useMonthTx } from "@/lib/data";
+import { saveDividendGoal, useSettings, useAccounts, useCategories, useDividendGoal, useDividendTx, useHoldings, useMonthTx } from "@/lib/data";
 import { dividendCats } from "@/lib/dividend";
+import { USD_KRW_DEFAULT, holdingStat } from "@/lib/stock";
 import { addMonths, hhmm, josa, monthKey, onlyDigits, parseMonth, won } from "@/lib/format";
 import type { Category, DividendGoal } from "@/lib/types";
 import { Icon, IconTile } from "../Icon";
@@ -20,6 +21,8 @@ export function Dividend() {
   const { data: goal } = useDividendGoal();
   const { data: cats } = useCategories();
   const { data: acc } = useAccounts();
+  const { data: holdings } = useHoldings();
+  const { data: settings } = useSettings();
   const { top: divCat, ids: divIds } = dividendCats(cats, goal);
   const { data: divTx } = useDividendTx(divIds);
   const { data: monthTx } = useMonthTx(thisMonth);
@@ -28,7 +31,11 @@ export function Dividend() {
 
   const groupIds = goal?.principal_group_ids ?? [];
   const principalAccounts = acc.accounts.filter((a) => !a.hidden && groupIds.includes(a.group_id));
-  const principal = principalAccounts.reduce((s, a) => s + a.balance, 0);
+  // 원금 = 고른 그룹의 계좌 잔액 + 그 그룹에 적어 둔 종목 평가금액
+  const usdRate = Number(settings?.usd_krw ?? USD_KRW_DEFAULT);
+  const principalStocks = (holdings ?? []).filter((h) => !h.hidden && h.group_id && groupIds.includes(h.group_id));
+  const principal = principalAccounts.reduce((s, a) => s + a.balance, 0)
+    + principalStocks.reduce((s, h) => s + holdingStat(h, 0, usdRate).value, 0);
 
   const inMonth = (iso: string, m: string) => monthKey(new Date(iso)) === m;
   const rows = divTx ?? [];

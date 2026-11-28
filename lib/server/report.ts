@@ -1,7 +1,8 @@
 // 서버에서만 쓴다. 월간 리포트에 넣을 숫자를 모두 코드가 계산한다.
 // AI 는 계산하지 않는다. 여기서 만든 숫자로 말만 쓴다.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Flag, Grade, ReportInput } from "../types";
+import { USD_KRW_DEFAULT, holdingStat } from "../stock";
+import type { Flag, Grade, Holding, ReportInput } from "../types";
 
 const KST = 9 * 60 * 60 * 1000;
 
@@ -250,16 +251,29 @@ async function dividendBlock(db: SupabaseClient, userId: string, month: string) 
   const groupIds = (goal?.principal_group_ids as string[] | null) ?? [];
   if (!goal || groupIds.length === 0) return null;
 
-  const accounts = await allRows<{ id: string; opening_balance: number }>((a, b) =>
-    db.from("accounts").select("id, opening_balance").eq("user_id", userId).eq("hidden", false).in("group_id", groupIds).range(a, b));
-  if (!accounts.length) return null;
+  const [accounts, stocks, settings] = await Promise.all([
+    allRows<{ id: string; opening_balance: number }>((a, b) =>
+      db.from("accounts").select("id, opening_balance").eq("user_id", userId).eq("hidden", false).in("group_id", groupIds).range(a, b)),
+    allRows<Holding>((a, b) =>
+      db.from("holdings").select("*").eq("user_id", userId).eq("hidden", false).in("group_id", groupIds).range(a, b)),
+    db.from("settings").select("usd_krw").eq("user_id", userId).maybeSingle().then((r) => r.data),
+  ]);
+  if (!accounts.length && !stocks.length) return null;
   const ids = accounts.map((a) => a.id);
 
-  const moves = await allRows<{ kind: string; amount: number; account_id: string | null; to_account_id: string | null; occurred_at: string }>((a, b) =>
-    db.from("transactions").select("kind, amount, account_id, to_account_id, occurred_at").eq("user_id", userId)
-      .or(`account_id.in.(${ids.join(",")}),to_account_id.in.(${ids.join(",")})`).range(a, b));
+  const moves = ids.length
+    ? await allRows<{ kind: string; amount: number; account_id: string | null; to_account_id: string | null; occurred_at: string }>((a, b) =>
+        db.from("transactions").select("kind, amount, account_id, to_account_id, occurred_at").eq("user_id", userId)
+          .or(`account_id.in.(${ids.join(",")}),to_account_id.in.(${ids.join(",")})`).range(a, b))
+    : [];
 
-  let principal = accounts.reduce((s, a) => s + Number(a.opening_balance), 0);
+  // 원금 = 고른 그룹의 계좌 잔액 + 그 그룹에 적어 둔 종목 평가금액
+  const usd = Number(settings?.usd_krw ?? USD_KRW_DEFAULT);
+  let principal = accounts.reduce((s, a) => s + Number(a.opening_balance), 0)
+    + stocks.reduce((s, h) => s + holdingStat(
+        { ...h, shares: Number(h.shares), avg_price: Number(h.avg_price), current_price: h.current_price == null ? null : Number(h.current_price), dividend_manual: Number(h.dividend_manual ?? 0) },
+        0, usd,
+      ).value, 0);
   let bought = 0;
   for (const t of moves) {
     const into = !!t.to_account_id && ids.includes(t.to_account_id);

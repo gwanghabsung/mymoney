@@ -1,9 +1,12 @@
 import {
-  ArrowDown, ArrowLeftRight, ArrowUp, Banknote, Bell, BellRing, BookOpen, Building2, Bus, Car, ChartPie, Check, ChevronDown,
-  ChevronLeft, ChevronRight, CircleCheck, ClipboardPaste, Coffee, Coins, Dumbbell, Ellipsis, FolderPlus, Gamepad2, Gift, GraduationCap,
-  HeartPulse, House, Inbox, Landmark, Link2, List, LogOut, MessageSquare, MoonStar, Package, PawPrint, Pencil, PiggyBank, Pill, Plane, Plus, Receipt,
-  Repeat, ScrollText, Search, Settings, Shapes, Share, Shirt, ShoppingBasket, Smartphone, Sparkles, Target, Trash2,
-  TrendingUp, Utensils, Wallet, Wifi, Wine, X, Zap, type LucideIcon,
+  Apple, ArrowDown, ArrowLeftRight, ArrowUp, Baby, Bandage, Banknote, Bath, Bed, Beer, Bell, BellRing, Bike, Bitcoin, BookOpen, Briefcase,
+  Building2, Bus, Cake, Calculator, Camera, Candy, Car, CarTaxiFront, Cat, ChartLine, ChartPie, Check, ChevronDown,
+  ChevronLeft, ChevronRight, CircleCheck, ClipboardPaste, Coffee, Coins, Cookie, CreditCard, CupSoda, Dices, Dog, Droplet, Drumstick, Dumbbell,
+  Ellipsis, Film, Fish, Flower, FolderPlus, Fuel, Gamepad2, Gem, Gift, Glasses, GraduationCap, Hammer, HandCoins, Heart, HeartPulse, House,
+  IceCreamCone, Inbox, Lamp, Landmark, Leaf, Link2, List, LogOut, Luggage, Martini, MessageSquare, MoonStar, Mountain, Music, Package, Palette,
+  PawPrint, Pencil, PiggyBank, Pill, Pizza, Plane, Plus, Popcorn, Receipt, Repeat, Salad, Sandwich, Scissors, ScrollText, Search, Settings, Shapes,
+  Share, Shirt, ShoppingBasket, ShoppingCart, Smartphone, Sofa, Soup, Sparkles, Sprout, Star, Stethoscope, Store, Syringe, Target, Tent, Ticket,
+  TrainFront, Trash2, TreePine, TrendingUp, Trophy, Users, Utensils, Vault, Wallet, WashingMachine, Wifi, Wine, X, Zap, type LucideIcon,
 } from "lucide-react";
 
 /** DB 에 저장하는 아이콘 이름 -> 컴포넌트. 카테고리 아이콘 고르기에 쓰는 목록도 여기서. */
@@ -18,17 +21,44 @@ const MAP: Record<string, LucideIcon> = {
   settings: Settings, shapes: Shapes, shirt: Shirt, "shopping-basket": ShoppingBasket, smartphone: Smartphone,
   sparkles: Sparkles, target: Target, "trash-2": Trash2, "trending-up": TrendingUp, utensils: Utensils, wallet: Wallet,
   wifi: Wifi, wine: Wine, x: X, zap: Zap,
+  // 더 고를 수 있게 넓힌 것들
+  apple: Apple, baby: Baby, bandage: Bandage, bath: Bath, bed: Bed, beer: Beer, bike: Bike, bitcoin: Bitcoin, briefcase: Briefcase,
+  cake: Cake, calculator: Calculator, camera: Camera, candy: Candy, "car-taxi-front": CarTaxiFront, cat: Cat, "chart-line": ChartLine,
+  cookie: Cookie, "credit-card": CreditCard, "cup-soda": CupSoda, dices: Dices, dog: Dog, droplet: Droplet, drumstick: Drumstick,
+  film: Film, fish: Fish, flower: Flower, fuel: Fuel, gem: Gem, glasses: Glasses, hammer: Hammer, "hand-coins": HandCoins, heart: Heart,
+  "ice-cream-cone": IceCreamCone, lamp: Lamp, leaf: Leaf, luggage: Luggage, martini: Martini, mountain: Mountain, music: Music,
+  palette: Palette, pizza: Pizza, popcorn: Popcorn, salad: Salad, sandwich: Sandwich, scissors: Scissors, "shopping-cart": ShoppingCart,
+  sofa: Sofa, soup: Soup, sprout: Sprout, star: Star, stethoscope: Stethoscope, store: Store, syringe: Syringe, tent: Tent, ticket: Ticket,
+  "train-front": TrainFront, "tree-pine": TreePine, trophy: Trophy, users: Users, vault: Vault, "washing-machine": WashingMachine,
 };
 
 /** 카테고리·자산 그룹 아이콘으로 고를 수 있는 것 */
 export const PICKABLE_ICONS = [
-  "utensils", "coffee", "shopping-basket", "bus", "car", "house", "building-2", "smartphone", "wifi", "zap",
-  "repeat", "pill", "heart-pulse", "dumbbell", "shirt", "gift", "plane", "gamepad-2", "book-open", "graduation-cap",
-  "wine", "paw-print", "receipt", "ellipsis", "wallet", "coins", "package", "landmark", "banknote", "piggy-bank",
-  "trending-up", "scroll-text",
+  // 먹는 것
+  "utensils", "coffee", "pizza", "soup", "drumstick", "sandwich", "salad", "fish", "cake", "ice-cream-cone",
+  "cookie", "candy", "apple", "cup-soda", "beer", "wine", "martini",
+  // 사는 것 · 집
+  "shopping-basket", "shopping-cart", "shirt", "gift", "house", "building-2", "sofa", "bed", "lamp", "bath",
+  "washing-machine", "hammer", "droplet", "zap", "wifi", "smartphone",
+  // 다니는 것
+  "bus", "car", "car-taxi-front", "train-front", "bike", "fuel", "plane", "luggage", "tent", "mountain",
+  // 몸 · 돌봄
+  "pill", "heart-pulse", "stethoscope", "syringe", "bandage", "glasses", "scissors", "dumbbell", "baby", "heart",
+  // 노는 것 · 배우는 것
+  "gamepad-2", "music", "film", "camera", "palette", "ticket", "popcorn", "trophy", "dices", "book-open",
+  "graduation-cap", "star",
+  // 자연 · 반려
+  "flower", "leaf", "sprout", "tree-pine", "cat", "dog", "paw-print",
+  // 돈 · 일
+  "wallet", "coins", "banknote", "credit-card", "piggy-bank", "landmark", "vault", "hand-coins", "bitcoin",
+  "trending-up", "chart-line", "calculator", "briefcase", "store", "package", "receipt", "scroll-text", "gem",
+  "repeat", "users", "ellipsis",
 ];
 
-export const PICKABLE_COLORS = ["#3b5b8c", "#4d7fa8", "#3c7fbf", "#7a5fb0", "#c2703d", "#8a6040", "#3f8f6a", "#087a54", "#9a6a12", "#c8323a", "#6b7688"];
+export const PICKABLE_COLORS = [
+  "#3b5b8c", "#4d7fa8", "#3c7fbf", "#0e6f9e", "#0f7d8c", "#4a4fa8", "#7a5fb0", "#8a3fa8", "#9a3f72", "#b8456b",
+  "#c8323a", "#c2703d", "#a8530f", "#8a6040", "#9a6a12", "#6b7a2f", "#3f8f6a", "#087a54", "#5a5f7a", "#6b7688",
+];
 
 export function Icon({ name, className, strokeWidth }: { name: string; className?: string; strokeWidth?: number }) {
   const C = MAP[name] ?? Ellipsis;

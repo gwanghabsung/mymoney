@@ -163,7 +163,7 @@ export function Stocks() {
         <button type="button" className="btn l primary" onClick={() => setEditing({})}><Icon name="plus" />종목 추가</button>
         <p className="cap-s center" style={{ marginTop: 10, lineHeight: 1.6 }}>
           배당은 배당금으로 기록한 수입에서 종목별로 모아요.<br />
-          종목 기록은 계좌 잔액과 따로예요. 매수는 이체로 기록해 두세요.
+          종목 평가금액은 순자산에 들어가요. 증권사 계좌도 따로 만들었다면 아직 안 산 예수금만 남겨 두세요.
         </p>
       </div>
 

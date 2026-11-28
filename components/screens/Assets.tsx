@@ -27,22 +27,24 @@ export function Assets() {
   if (!data) return <main className="page"><div className="topbar"><h1>자산</h1></div><Skeleton h={180} /><Skeleton h={240} /></main>;
 
   const visible = data.accounts.filter(isLive);
-  const sumOf = (g: AssetGroup) => visible.filter((a) => a.group_id === g.id).reduce((s, a) => s + a.balance, 0);
-  const assetGroups = data.groups.filter((g) => g.kind !== "debt");
-  const debtGroups = data.groups.filter((g) => g.kind === "debt");
-  const assetTotal = assetGroups.reduce((s, g) => s + sumOf(g), 0);
-  const debtTotal = debtGroups.reduce((s, g) => s + owed(sumOf(g)), 0);
-  const net = assetTotal - debtTotal;
-  const shares = assetGroups.map((g) => ({ g, v: sumOf(g) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
-  const positive = shares.reduce((s, x) => s + x.v, 0) || 1;
-  const hasProducts = data.groups.some((g) => g.is_product);
-  const hasStocks = data.groups.some((g) => g.is_stock);
   const usdRate = Number(settings?.usd_krw ?? USD_KRW_DEFAULT);
-  /** 그 그룹에 적어 둔 종목 개수와 평가금액. 계좌 잔액과는 따로 센다 */
+  /** 그 그룹에 적어 둔 종목 개수와 평가금액 */
   const stocksOf = (g: AssetGroup) => {
     const mine = (holdings ?? []).filter((h) => !h.hidden && h.group_id === g.id);
     return { n: mine.length, value: mine.reduce((t, h) => t + holdingStat(h, 0, usdRate).value, 0) };
   };
+  const sumOf = (g: AssetGroup) => visible.filter((a) => a.group_id === g.id).reduce((s, a) => s + a.balance, 0);
+  /** 그룹에 든 돈 = 계좌 잔액 + 종목 평가금액 */
+  const valueOf = (g: AssetGroup) => sumOf(g) + (g.is_stock ? stocksOf(g).value : 0);
+  const assetGroups = data.groups.filter((g) => g.kind !== "debt");
+  const debtGroups = data.groups.filter((g) => g.kind === "debt");
+  const assetTotal = assetGroups.reduce((s, g) => s + valueOf(g), 0);
+  const debtTotal = debtGroups.reduce((s, g) => s + owed(sumOf(g)), 0);
+  const net = assetTotal - debtTotal;
+  const shares = assetGroups.map((g) => ({ g, v: valueOf(g) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
+  const positive = shares.reduce((s, x) => s + x.v, 0) || 1;
+  const hasProducts = data.groups.some((g) => g.is_product);
+  const hasStocks = data.groups.some((g) => g.is_stock);
 
   return (
     <main className="page wide">
@@ -101,7 +103,7 @@ export function Assets() {
           const all = data.accounts.filter((a) => a.group_id === g.id && !a.closed_on);
           const live = all.filter((a) => a.active !== false || a.hidden);
           const idle = all.filter((a) => a.active === false && !a.hidden);
-          const sum = debt ? owed(sumOf(g)) : sumOf(g);
+          const sum = debt ? owed(sumOf(g)) : valueOf(g);
           const row = (a: Acc) => {
             const shown = debt ? owed(a.balance) : a.balance;
             const warn = debt ? shown > 0 : shown < 0;
@@ -133,8 +135,9 @@ export function Assets() {
                 <span>
                   <span className="t" style={{ display: "block" }}>{g.name}</span>
                   <span className="s" style={{ display: "block" }}>
-                    {debt ? "빚 · " : g.is_product ? "상품 " : ""}{all.filter(isLive).length}개
-                    {g.is_stock && ` · 종목 ${stocksOf(g).n}개`}
+                    {g.is_stock && all.filter(isLive).length === 0
+                      ? `종목 ${stocksOf(g).n}개`
+                      : `${debt ? "빚 · " : g.is_product ? "상품 " : ""}${all.filter(isLive).length}개${g.is_stock ? ` · 종목 ${stocksOf(g).n}개` : ""}`}
                   </span>
                 </span>
                 <span className={`amt num${debt && sum > 0 ? " danger" : ""}`}>{won(sum)}원</span>
@@ -147,7 +150,7 @@ export function Assets() {
                     <span className="main">
                       <span className="t" style={{ display: "block" }}>{st.n > 0 ? `종목 ${st.n}개` : "종목 적기"}</span>
                       <span className="s" style={{ display: "block" }}>
-                        {st.n > 0 ? `평가 ${won(st.value)}원 · 계좌 잔액과 따로예요` : "몇 주 있는지 적으면 수익률을 내 드려요"}
+                        {st.n > 0 ? `평가 ${won(st.value)}원 · 수익률 보기` : "몇 주 있는지 적으면 수익률을 내 드려요"}
                       </span>
                     </span>
                     <Icon name="chevron-right" className="chev" />
