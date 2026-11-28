@@ -1,4 +1,4 @@
-import type { Holding } from "./types";
+import type { Holding, Trade } from "./types";
 
 export const CURRENCY_LABEL: Record<Holding["currency"], string> = { KRW: "원", USD: "달러" };
 /** 달러 종목을 원으로 바꿀 때 쓰는 기본 환율. 설정에서 고칠 수 있다 */
@@ -14,6 +14,7 @@ export type Stat = {
   dividendPct: number; // 투자한 돈 대비 받은 배당 %
   totalGain: number;   // 배당까지 넣은 실제 이득 (원)
   totalPct: number;    // 실제 수익률 %
+  realized: number;    // 팔아서 실제로 번 돈 (원)
   priced: boolean;     // 지금 가격을 적어 두었는지
 };
 
@@ -25,7 +26,8 @@ export function holdingStat(h: Holding, dividend: number, usdKrw = USD_KRW_DEFAU
   const value = priced ? h.shares * Number(h.current_price) * rate : cost;
   const priceGain = value - cost;
   const got = dividend + Number(h.dividend_manual ?? 0);
-  const totalGain = priceGain + got;
+  const realized = Number(h.realized ?? 0) * rate;
+  const totalGain = priceGain + got + realized;
   return {
     rate,
     cost,
@@ -36,6 +38,7 @@ export function holdingStat(h: Holding, dividend: number, usdKrw = USD_KRW_DEFAU
     dividendPct: cost > 0 ? (got / cost) * 100 : 0,
     totalGain,
     totalPct: cost > 0 ? (totalGain / cost) * 100 : 0,
+    realized,
     priced,
   };
 }
@@ -63,3 +66,31 @@ export function matchesHolding(h: Holding, r: { memo: string | null; ticker: str
 /** 퍼센트를 "+12.3%" 처럼. 작은 값도 뭉개지 않게 소수 한 자리 */
 export const pctLabel = (v: number) => `${v > 0 ? "+" : v < 0 ? "-" : ""}${Math.abs(v).toFixed(1)}%`;
 export const signLabel = (v: number) => (v > 0 ? "+" : v < 0 ? "-" : "");
+
+/** 한 종목의 매매 기록을 날짜순으로 보고, 언제부터 들고 있는지 센다 */
+export function tradeStat(trades: Trade[]) {
+  const sorted = trades.slice().sort((a, b) => (a.traded_on < b.traded_on ? -1 : a.traded_on > b.traded_on ? 1 : 0));
+  const buys = sorted.filter((t) => t.kind === "buy");
+  const sells = sorted.filter((t) => t.kind === "sell");
+  const firstBuy = buys[0]?.traded_on ?? null;
+  const lastOn = sorted[sorted.length - 1]?.traded_on ?? null;
+  const days = firstBuy ? Math.max(0, Math.round((Date.now() - new Date(`${firstBuy}T00:00:00`).getTime()) / 86400000)) : 0;
+  return { sorted, buys, sells, firstBuy, lastOn, days, count: sorted.length };
+}
+
+/** "2026년 3월 4일" 처럼. 올해면 해를 뺀다 */
+export function tradeDate(iso: string) {
+  const d = new Date(`${iso}T00:00:00`);
+  const thisYear = d.getFullYear() === new Date().getFullYear();
+  return `${thisYear ? "" : `${d.getFullYear()}년 `}${d.getMonth() + 1}월 ${d.getDate()}일`;
+}
+
+/** 들고 있던 기간을 "1년 2개월" 처럼 */
+export function heldLabel(days: number) {
+  if (days < 31) return `${days}일째`;
+  const months = Math.round(days / 30.4375);
+  if (months < 12) return `${months}개월째`;
+  const y = Math.floor(months / 12);
+  const m = months % 12;
+  return m ? `${y}년 ${m}개월째` : `${y}년째`;
+}

@@ -23,6 +23,8 @@ export type DividendGoal = {
   yield_pct: number;
   principal_group_ids: string[];
   category_id: string | null;
+  /** 원금을 어디서 볼지. holdings = 배당주 종목, groups = 고른 자산 그룹 */
+  principal_mode: "holdings" | "groups";
 };
 
 /** 예금·적금·채권·RP 는 상품 단위로 기록한다 (이율·만기·세금) */
@@ -68,9 +70,24 @@ export type Holding = {
   is_dividend: boolean;
   /** 앱에 기록하기 전에 받은 배당 (원) */
   dividend_manual: number;
+  /** 팔아서 실제로 번 돈. 매매 기록에서 저절로 센다 */
+  realized: number;
   memo: string | null;
   sort: number;
   hidden: boolean;
+};
+
+/** 종목 하나의 매수·매도 한 건. 여기서 보유량과 평단을 다시 센다 */
+export type Trade = {
+  id: string;
+  holding_id: string;
+  kind: "buy" | "sell";
+  traded_on: string;
+  shares: number;
+  price: number;
+  fee: number;
+  memo: string | null;
+  created_at: string;
 };
 
 export type Tx = {

@@ -387,6 +387,33 @@ button:disabled { opacity: .38; cursor: default; }
 @media (prefers-reduced-motion: no-preference) { .skel { animation: pulse 1.2s ease-in-out infinite; } }
 @keyframes pulse { 50% { opacity: .55; } }
 
+/* ───────── 종목 표 ─────────
+   휴대폰에서는 항목마다 이름과 값이 줄줄이, PC 에서는 칸이 나뉜 표가 된다 */
+.hold-tbl { padding: 0 0 4px; }
+.hold-head { display: none; }
+.hold-row { display: block; width: 100%; text-align: left; padding: 16px 20px; }
+.hold-row + .hold-row { border-top: 1px solid var(--line); }
+.hold-row .h-name { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.hold-row .h-id { flex: 1; min-width: 0; }
+.hold-row .h-id b { display: block; font-size: 15px; font-weight: 700; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hold-row .h-id small { display: block; font-size: 12.5px; color: var(--ink3); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hold-row .h-c { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 6px 0; }
+.hold-row .h-c:first-of-type { margin-top: 10px; }
+.hold-row .h-c::before { content: attr(data-k); font-size: 14px; color: var(--ink2); }
+.hold-row .h-v { display: block; text-align: right; min-width: 0; }
+.hold-row .h-v b { font-size: 14px; font-weight: 600; }
+.hold-row .h-v small { display: block; font-size: 12px; color: var(--ink3); margin-top: 1px; }
+.faint { color: var(--ink3); }
+
+/* 한 종목의 매수·매도 목록 */
+.trade-list { margin: 0 -4px; }
+.trade-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 11px 4px; }
+.trade-row + .trade-row { border-top: 1px solid var(--line); }
+.trade-row .main { flex: 1; min-width: 0; }
+.trade-row .t { display: block; font-size: 14.5px; font-weight: 600; }
+.trade-row .s { display: block; font-size: 12.5px; color: var(--ink3); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trade-row .amt { font-size: 14px; font-weight: 600; color: var(--ink2); }
+
 /* ───────── PC 메뉴 (기본은 숨김) ───────── */
 .sidenav { display: none; }
 
@@ -442,6 +469,18 @@ button:disabled { opacity: .38; cursor: default; }
   .cal-d .e, .cal-d .i { font-size: 11.5px; }
   .cols > .col > .day-head:first-child { margin-top: 0; }
   .donut { width: 168px; height: 168px; }
+
+  /* 종목은 칸이 나뉜 표로 */
+  .hold-head, .hold-row {
+    display: grid; grid-template-columns: minmax(0, 1.6fr) repeat(4, minmax(0, 1fr));
+    align-items: center; gap: 16px;
+  }
+  .hold-head { padding: 14px 20px 10px; font-size: 12.5px; font-weight: 600; color: var(--ink3); border-bottom: 1px solid var(--line); }
+  .hold-head span + span { text-align: right; }
+  .hold-row { padding: 14px 20px; }
+  .hold-row .h-c { display: block; padding: 0; }
+  .hold-row .h-c:first-of-type { margin-top: 0; }
+  .hold-row .h-c::before { display: none; }
 
   /* 자산: 그룹 카드를 두 줄로 */
   .groups { columns: 2; column-gap: 20px; }

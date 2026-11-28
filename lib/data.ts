@@ -6,7 +6,7 @@ import { callApi } from "./push-client";
 import { sb } from "./supabase";
 import { addMonths, monthStart } from "./format";
 import type { RecurringRule } from "./recurring";
-import type { Account, AssetGroup, Budget, Category, DividendGoal, Holding, Report, Total, Tx, TxInput } from "./types";
+import type { Account, AssetGroup, Budget, Category, DividendGoal, Holding, Report, Total, Trade, Tx, TxInput } from "./types";
 
 // ───────── 읽기 ─────────
 
@@ -75,9 +75,33 @@ export function useHoldings() {
         avg_price: Number(r.avg_price),
         current_price: r.current_price == null ? null : Number(r.current_price),
         dividend_manual: Number(r.dividend_manual ?? 0),
+        realized: Number(r.realized ?? 0),
       })),
     ),
   );
+}
+
+/** 매매 기록 전체. 개수가 적어 한 번에 받아 화면에서 종목별로 가른다 */
+export function useTrades() {
+  return useData(["trades"], () =>
+    must<Trade[]>(sb().from("trades").select("*").order("traded_on", { ascending: false }).order("created_at", { ascending: false }))
+      .then((rows) => rows.map((r) => ({ ...r, shares: Number(r.shares), price: Number(r.price), fee: Number(r.fee ?? 0) }))),
+  );
+}
+
+/** 매매를 적으면 보유량·평단·실현 손익이 서버에서 다시 계산된다 */
+export async function saveTrade(t: Partial<Trade> & { holding_id: string; kind: Trade["kind"] }) {
+  const { id, ...row } = t;
+  if (id) await must(sb().from("trades").update(row).eq("id", id).select());
+  else await must(sb().from("trades").insert(row).select());
+  await mutate(["trades"]);
+  await mutate(["holdings"]);
+}
+
+export async function deleteTrade(id: string) {
+  await must(sb().from("trades").delete().eq("id", id).select("id"));
+  await mutate(["trades"]);
+  await mutate(["holdings"]);
 }
 
 /** 한 달 기록 전체 (최신순) */
@@ -357,11 +381,14 @@ export async function saveGroup(g: Partial<AssetGroup> & { name: string }) {
   await mutate(["accounts"]);
 }
 
-export async function saveHolding(h: Partial<Holding> & { name: string }) {
+/** 보유량·평단·실현 손익은 매매 기록에서 서버가 세므로 여기서는 보내지 않는다 */
+export async function saveHolding(h: Omit<Partial<Holding>, "shares" | "avg_price" | "realized"> & { name: string }) {
   const { id, ...row } = h;
+  let saved = id;
   if (id) await must(sb().from("holdings").update(row).eq("id", id).select());
-  else await must(sb().from("holdings").insert(row).select());
+  else saved = (await must<{ id: string }[]>(sb().from("holdings").insert(row).select("id")))[0]?.id;
   await mutate(["holdings"]);
+  return saved;
 }
 
 export async function deleteHolding(id: string) {

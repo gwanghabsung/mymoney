@@ -1,11 +1,14 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
-import { saveDividendGoal, useSettings, useAccounts, useCategories, useDividendGoal, useDividendTx, useHoldings, useMonthTx } from "@/lib/data";
+import {
+  saveDividendGoal, useSettings, useAccounts, useCategories, useDividendGoal, useDividendTx, useHoldings, useMonthTx, useTrades,
+} from "@/lib/data";
 import { dividendCats } from "@/lib/dividend";
-import { USD_KRW_DEFAULT, holdingStat } from "@/lib/stock";
+import { USD_KRW_DEFAULT, holdingStat, matchesHolding } from "@/lib/stock";
 import { addMonths, hhmm, josa, monthKey, onlyDigits, parseMonth, won } from "@/lib/format";
-import type { Category, DividendGoal } from "@/lib/types";
+import type { AssetGroup, Category, DividendGoal, Holding } from "@/lib/types";
 import { Icon, IconTile } from "../Icon";
 import { useOpenTx } from "../TxSheet";
 import { Bar, Seg, Sheet, Skeleton, useBusy, useToast } from "../ui";
@@ -26,27 +29,45 @@ export function Dividend() {
   const { top: divCat, ids: divIds } = dividendCats(cats, goal);
   const { data: divTx } = useDividendTx(divIds);
   const { data: monthTx } = useMonthTx(thisMonth);
+  const { data: trades } = useTrades();
+
+  // 최근 12개월(이번 달 포함)
+  const months12 = Array.from({ length: 12 }, (_, i) => addMonths(thisMonth, i - 11));
 
   if (!cats || !acc) return <main className="page"><div className="topbar"><h1>배당</h1></div><Skeleton h={200} /><Skeleton h={260} /></main>;
 
+  const usdRate = Number(settings?.usd_krw ?? USD_KRW_DEFAULT);
+  const byHoldings = (goal?.principal_mode ?? "holdings") === "holdings";
   const groupIds = goal?.principal_group_ids ?? [];
   const principalAccounts = acc.accounts.filter((a) => !a.hidden && groupIds.includes(a.group_id));
-  // 원금 = 고른 그룹의 계좌 잔액 + 그 그룹에 적어 둔 종목 평가금액
-  const usdRate = Number(settings?.usd_krw ?? USD_KRW_DEFAULT);
-  const principalStocks = (holdings ?? []).filter((h) => !h.hidden && h.group_id && groupIds.includes(h.group_id));
-  const principal = principalAccounts.reduce((s, a) => s + a.balance, 0)
-    + principalStocks.reduce((s, h) => s + holdingStat(h, 0, usdRate).value, 0);
 
   const inMonth = (iso: string, m: string) => monthKey(new Date(iso)) === m;
   const rows = divTx ?? [];
+
+  // 배당주로 표시한 종목마다 그 종목에서 나온 배당을 모은다
+  const divHoldings = (holdings ?? []).filter((h) => !h.hidden && h.is_dividend);
+  const perHolding = divHoldings.map((h) => {
+    const matched = rows.filter((r) => matchesHolding(h, r));
+    const got = matched.reduce((t, r) => t + r.amount, 0);
+    const last12 = matched
+      .filter((r) => months12.some((m) => inMonth(r.occurred_at, m)))
+      .reduce((t, r) => t + r.amount, 0);
+    return { h, got, last12, value: holdingStat(h, 0, usdRate).value };
+  });
+  const matchedIds = new Set(perHolding.flatMap((x) => rows.filter((r) => matchesHolding(x.h, r)).map((r) => r.id)));
+
+  // 원금 = 배당주 종목의 평가금액, 또는 고른 자산 그룹의 잔액 + 그 그룹의 종목
+  const principalStocks = (holdings ?? []).filter((h) => !h.hidden && h.group_id && groupIds.includes(h.group_id));
+  const principal = byHoldings
+    ? perHolding.reduce((s, x) => s + x.value, 0)
+    : principalAccounts.reduce((s, a) => s + a.balance, 0)
+      + principalStocks.reduce((s, h) => s + holdingStat(h, 0, usdRate).value, 0);
   const sum = (f: (iso: string) => boolean) => rows.filter((r) => f(r.occurred_at)).reduce((s, r) => s + r.amount, 0);
   const allTime = rows.reduce((s, r) => s + r.amount, 0);
   const thisYear = sum((iso) => new Date(iso).getFullYear() === now.getFullYear());
   const thisMonthGot = sum((iso) => inMonth(iso, thisMonth));
 
-  // 최근 12개월(이번 달 포함)
-  const months = Array.from({ length: 12 }, (_, i) => addMonths(thisMonth, i - 11));
-  const monthly = months.map((m) => ({ m, v: sum((iso) => inMonth(iso, m)) }));
+  const monthly = months12.map((m) => ({ m, v: sum((iso) => inMonth(iso, m)) }));
   const last12 = monthly.reduce((s, x) => s + x.v, 0);
 
   const trailingPct = principal > 0 ? (last12 / principal) * 100 : 0;
@@ -62,16 +83,24 @@ export function Dividend() {
     : DEFAULTS.months;
   const buyPlan = needPrincipal > principal ? (needPrincipal - principal) / monthsLeft : 0;
 
+  // 이번 달 산 금액: 종목으로 보면 매수 기록, 그룹으로 보면 그 계좌로 넣은 이체
   const principalIds = new Set(principalAccounts.map((a) => a.id));
-  const bought = (monthTx ?? [])
-    .filter((t) => t.kind === "transfer" && t.to_account_id && principalIds.has(t.to_account_id))
-    .reduce((s, t) => s + t.amount, 0);
+  const rateOf = (id: string) => ((holdings ?? []).find((h) => h.id === id)?.currency === "USD" ? usdRate : 1);
+  const bought = byHoldings
+    ? (trades ?? [])
+      .filter((t) => t.kind === "buy" && monthKey(new Date(`${t.traded_on}T00:00:00`)) === thisMonth)
+      .reduce((s, t) => s + (t.shares * t.price + t.fee) * rateOf(t.holding_id), 0)
+    : (monthTx ?? [])
+      .filter((t) => t.kind === "transfer" && t.to_account_id && principalIds.has(t.to_account_id))
+      .reduce((s, t) => s + t.amount, 0);
   const boughtPct = buyPlan > 0 ? Math.min(100, (bought / buyPlan) * 100) : bought > 0 ? 100 : 0;
 
   const firstGot = rows.length ? new Date(rows[rows.length - 1].occurred_at) : null;
   const maxMonthly = Math.max(1, ...monthly.map((x) => x.v));
   const accName = (id: string | null) => (id ? acc.accounts.find((a) => a.id === id)?.name ?? "" : "");
-  const needsSetup = !divCat || groupIds.length === 0;
+  const needsSetup = !divCat || (byHoldings ? perHolding.length === 0 : groupIds.length === 0);
+  const unmatched = rows.filter((r) => !matchedIds.has(r.id)).reduce((t, r) => t + r.amount, 0);
+  const holdingOf = (id: string) => perHolding.find((x) => rows.some((r) => r.id === id && matchesHolding(x.h, r)))?.h ?? null;
 
   return (
     <main className="page wide">
@@ -85,7 +114,7 @@ export function Dividend() {
           <IconTile name="coins" color="#9a6a12" small />
           <span style={{ flex: 1, textAlign: "left" }}>
             <span style={{ display: "block", fontSize: 15, fontWeight: 600 }}>
-              {!divCat ? "배당 카테고리를 먼저 골라 주세요" : "어떤 자산을 원금으로 볼지 골라 주세요"}
+              {!divCat ? "배당 카테고리를 먼저 골라 주세요" : byHoldings ? "배당주 종목을 먼저 적어 주세요" : "어떤 자산을 원금으로 볼지 골라 주세요"}
             </span>
             <span style={{ display: "block", fontSize: 13, color: "var(--ink2)", marginTop: 2 }}>목표와 함께 한 번만 정하면 돼요</span>
           </span>
@@ -150,9 +179,18 @@ export function Dividend() {
                 <span className="pill mute" style={{ marginLeft: 4 }}>{goal?.yield_mode === "trailing" ? "최근 12개월" : "직접 적음"}</span>
               </span>
             </div>
-            <button type="button" className="btn primary l" style={{ marginTop: 12 }} onClick={() => openTx({ kind: "transfer" })}>
-              이번 달 매수 기록하기
-            </button>
+            {goal?.yield_mode !== "trailing" && trailingPct > 0 && (
+              <p className="cap-s num" style={{ marginTop: 2 }}>
+                받은 배당으로 재면 연 {trailingPct.toFixed(1)}%예요
+              </p>
+            )}
+            {byHoldings ? (
+              <Link href="/assets/stocks" className="btn primary l" style={{ marginTop: 12 }}>이번 달 매수 적기</Link>
+            ) : (
+              <button type="button" className="btn primary l" style={{ marginTop: 12 }} onClick={() => openTx({ kind: "transfer" })}>
+                이번 달 매수 기록하기
+              </button>
+            )}
           </section>
         </div>
 
@@ -175,6 +213,37 @@ export function Dividend() {
             )}
           </section>
 
+          {perHolding.length > 0 && (
+            <>
+              <div className="sec-head"><h2>종목별 배당</h2><Link href="/assets/stocks" className="cap">종목 고치기</Link></div>
+              <section className="card tight">
+                {perHolding.slice().sort((a, b) => b.got - a.got).map(({ h, got, last12: got12, value }) => (
+                  <div key={h.id} className="row">
+                    <IconTile name="trending-up" color="#3f6b8a" />
+                    <span className="main">
+                      <span className="t">{h.name}{h.ticker ? ` · ${h.ticker}` : ""}</span>
+                      <span className="s num">
+                        {value > 0 ? `${won(value)}원 보유` : "보유 없음"}
+                        {got12 > 0 && value > 0 && ` · 배당률 연 ${((got12 / value) * 100).toFixed(1)}%`}
+                      </span>
+                    </span>
+                    <span className={`amt num ${got > 0 ? "gold" : ""}`}>{got > 0 ? `+${won(got)}원` : "아직"}</span>
+                  </div>
+                ))}
+                {unmatched > 0 && (
+                  <div className="row">
+                    <IconTile name="coins" color="#8b8f98" />
+                    <span className="main">
+                      <span className="t">어느 종목인지 모르는 배당</span>
+                      <span className="s">종목에 티커를 적어 두면 저절로 붙어요</span>
+                    </span>
+                    <span className="amt num">+{won(unmatched)}원</span>
+                  </div>
+                )}
+              </section>
+            </>
+          )}
+
           <div className="sec-head"><h2>최근 배당</h2></div>
           <section className="card tight">
             {rows.length ? rows.slice(0, 8).map((r) => (
@@ -182,7 +251,7 @@ export function Dividend() {
                 <IconTile name={divCat?.icon ?? "coins"} color={divCat?.color ?? "#9a6a12"} />
                 <span className="main">
                   <span className="t">{r.memo || divCat?.name || "배당금"}</span>
-                  <span className="s">{new Date(r.occurred_at).getMonth() + 1}월 {new Date(r.occurred_at).getDate()}일 · {accName(r.account_id) || hhmm(new Date(r.occurred_at))}</span>
+                  <span className="s">{new Date(r.occurred_at).getMonth() + 1}월 {new Date(r.occurred_at).getDate()}일 · {holdingOf(r.id)?.name || accName(r.account_id) || hhmm(new Date(r.occurred_at))}</span>
                 </span>
                 <span className="amt num inc">+{won(r.amount)}원</span>
               </div>
@@ -192,14 +261,14 @@ export function Dividend() {
       </div>
 
       <Sheet open={editing} onClose={() => setEditing(false)} label="배당 목표">
-        {editing && <GoalForm goal={goal ?? null} cats={cats} groups={acc.groups} trailingPct={trailingPct} onDone={() => setEditing(false)} />}
+        {editing && <GoalForm goal={goal ?? null} cats={cats} groups={acc.groups} holdings={holdings ?? []} trailingPct={trailingPct} onDone={() => setEditing(false)} />}
       </Sheet>
     </main>
   );
 }
 
-function GoalForm({ goal, cats, groups, trailingPct, onDone }: {
-  goal: DividendGoal | null; cats: Category[]; groups: { id: string; name: string; kind: "asset" | "debt" }[];
+function GoalForm({ goal, cats, groups, holdings, trailingPct, onDone }: {
+  goal: DividendGoal | null; cats: Category[]; groups: AssetGroup[]; holdings: Holding[];
   trailingPct: number; onDone: () => void;
 }) {
   const [monthly, setMonthly] = useState(goal?.target_monthly ?? DEFAULTS.target_monthly);
@@ -207,6 +276,7 @@ function GoalForm({ goal, cats, groups, trailingPct, onDone }: {
   const [mode, setMode] = useState<"manual" | "trailing">(goal?.yield_mode ?? "manual");
   const [pct, setPct] = useState(String(goal?.yield_pct ?? DEFAULTS.yield_pct));
   const [picked, setPicked] = useState<string[]>(goal?.principal_group_ids ?? []);
+  const [pmode, setPmode] = useState<"holdings" | "groups">(goal?.principal_mode ?? "holdings");
   const [catId, setCatId] = useState<string | null>(
     goal?.category_id ?? cats.find((c) => c.kind === "income" && !c.parent_id && c.name === "배당금")?.id ?? null,
   );
@@ -214,6 +284,7 @@ function GoalForm({ goal, cats, groups, trailingPct, onDone }: {
   const toast = useToast();
   const incomeTops = cats.filter((c) => c.kind === "income" && !c.parent_id && (!c.hidden || c.id === catId));
   const assetGroups = groups.filter((g) => g.kind !== "debt");
+  const divHoldings = holdings.filter((h) => !h.hidden && h.is_dividend);
 
   async function save() {
     const value = Number(pct);
@@ -224,6 +295,7 @@ function GoalForm({ goal, cats, groups, trailingPct, onDone }: {
         target_date: `${date}-01`,
         yield_mode: mode,
         yield_pct: mode === "manual" ? value : Number(trailingPct.toFixed(2)),
+        principal_mode: pmode,
         principal_group_ids: picked,
         category_id: catId,
       }),
@@ -254,19 +326,36 @@ function GoalForm({ goal, cats, groups, trailingPct, onDone }: {
         </p>
       )}
 
-      <p className="lbl">배당 원금으로 볼 자산</p>
-      <div className="chips wrap">
-        {assetGroups.map((g) => {
-          const on = picked.includes(g.id);
-          return (
-            <button key={g.id} type="button" className={`chip soft${on ? " on" : ""}`} aria-pressed={on}
-              onClick={() => setPicked(on ? picked.filter((x) => x !== g.id) : [...picked, g.id])}>
-              {g.name}
-            </button>
-          );
-        })}
-      </div>
-      <p className="cap-s" style={{ marginTop: 8 }}>고른 그룹의 잔액이 &apos;지금 원금&apos;이 돼요.</p>
+      <p className="lbl">배당 원금을 어디서 볼까요?</p>
+      <Seg value={pmode} onChange={setPmode} options={[["holdings", "배당주 종목"], ["groups", "자산 그룹"]]} />
+      {pmode === "holdings" ? (
+        <>
+          <p className="cap-s" style={{ marginTop: 8, lineHeight: 1.55 }}>
+            주식 기록에서 <b>배당주</b>로 표시한 종목의 평가금액이 &apos;지금 원금&apos;이 돼요.
+            받은 배당도 종목마다 나눠 보여 드려요.
+          </p>
+          <p className="cap-s" style={{ marginTop: 6, color: "var(--ink)" }}>
+            {divHoldings.length
+              ? `지금 배당주: ${divHoldings.map((h) => h.name).join(" · ")}`
+              : "아직 배당주로 표시한 종목이 없어요"}
+          </p>
+        </>
+      ) : (
+        <>
+          <div className="chips wrap" style={{ marginTop: 10 }}>
+            {assetGroups.map((g) => {
+              const on = picked.includes(g.id);
+              return (
+                <button key={g.id} type="button" className={`chip soft${on ? " on" : ""}`} aria-pressed={on}
+                  onClick={() => setPicked(on ? picked.filter((x) => x !== g.id) : [...picked, g.id])}>
+                  {g.name}
+                </button>
+              );
+            })}
+          </div>
+          <p className="cap-s" style={{ marginTop: 8 }}>고른 그룹의 잔액이 &apos;지금 원금&apos;이 돼요.</p>
+        </>
+      )}
 
       <p className="lbl">어떤 수입이 배당인가요?</p>
       <div className="chips wrap">
