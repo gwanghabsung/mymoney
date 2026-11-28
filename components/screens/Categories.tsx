@@ -4,7 +4,8 @@ import { useState } from "react";
 import { countTxOfCategory, deleteCategory, reorderCategories, saveCategory, useCategories } from "@/lib/data";
 import { josa } from "@/lib/format";
 import type { Category, CatKind } from "@/lib/types";
-import { Icon, IconTile, PICKABLE_COLORS, PICKABLE_ICONS } from "../Icon";
+import { Icon, IconTile, PICKABLE_COLORS } from "../Icon";
+import { IconPicker } from "../IconPicker";
 import { Seg, Sheet, Switch, useBusy, useToast } from "../ui";
 import { BackBar } from "./Settings";
 
@@ -117,13 +118,7 @@ function CategoryForm({ editing, all, onDone }: { editing: NonNullable<Editing>;
       <label className="lbl" htmlFor="cat-name">이름</label>
       <input id="cat-name" className="input" value={name} maxLength={12} onChange={(e) => setName(e.target.value)} placeholder="예: 헬스장" autoFocus={!c} />
       <p className="lbl">아이콘</p>
-      <div className="icon-pick">
-        {PICKABLE_ICONS.map((n) => (
-          <button key={n} type="button" className={n === icon ? "on" : ""} onClick={() => setIcon(n)} aria-label={n} aria-pressed={n === icon}>
-            <IconTile name={n} color={color} />
-          </button>
-        ))}
-      </div>
+      <IconPicker value={icon} color={color} onChange={setIcon} />
       <p className="lbl">색</p>
       <div className="colors">
         {PICKABLE_COLORS.map((col) => (

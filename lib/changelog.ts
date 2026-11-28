@@ -7,6 +7,14 @@ export type Release = { date: string; title: string; items: string[] };
 export const CHANGELOG: Release[] = [
   {
     date: "2026-11-28",
+    title: "아이콘 고르기 간단하게",
+    items: [
+      "아이콘이 많아져서, 자주 쓸 만한 18개만 세 줄로 먼저 보여 줘요.",
+      "다른 게 필요하면 [전체 보기]를 눌러 93개를 다 봐요. 지금 고른 아이콘은 세 줄 안에 없어도 같이 보여요.",
+    ],
+  },
+  {
+    date: "2026-11-28",
     title: "RP 상품",
     items: [
       "상품에 RP를 더했어요. 예금처럼 넣은 돈과 이율을 적으면 돼요.",

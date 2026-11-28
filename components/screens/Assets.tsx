@@ -10,7 +10,8 @@ import {
 } from "@/lib/product";
 import { USD_KRW_DEFAULT, holdingStat } from "@/lib/stock";
 import type { AssetGroup, ProductType } from "@/lib/types";
-import { Icon, IconTile, PICKABLE_COLORS, PICKABLE_ICONS } from "../Icon";
+import { Icon, IconTile, PICKABLE_COLORS } from "../Icon";
+import { IconPicker } from "../IconPicker";
 import { Seg, Sheet, Skeleton, Switch, useBusy, useToast } from "../ui";
 
 type Acc = AccountsData["accounts"][number];
@@ -504,13 +505,7 @@ function GroupForm({ group, count, onDone }: { group?: AssetGroup; count: number
         </>
       )}
       <p className="lbl">아이콘</p>
-      <div className="icon-pick">
-        {PICKABLE_ICONS.map((n) => (
-          <button key={n} type="button" className={n === icon ? "on" : ""} onClick={() => setIcon(n)} aria-label={n} aria-pressed={n === icon}>
-            <IconTile name={n} color={color} />
-          </button>
-        ))}
-      </div>
+      <IconPicker value={icon} color={color} onChange={setIcon} />
       <p className="lbl">색</p>
       <div className="colors">
         {PICKABLE_COLORS.map((col) => (

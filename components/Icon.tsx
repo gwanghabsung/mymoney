@@ -1,7 +1,7 @@
 import {
   Apple, ArrowDown, ArrowLeftRight, ArrowUp, Baby, Bandage, Banknote, Bath, Bed, Beer, Bell, BellRing, Bike, Bitcoin, BookOpen, Briefcase,
   Building2, Bus, Cake, Calculator, Camera, Candy, Car, CarTaxiFront, Cat, ChartLine, ChartPie, Check, ChevronDown,
-  ChevronLeft, ChevronRight, CircleCheck, ClipboardPaste, Coffee, Coins, Cookie, CreditCard, CupSoda, Dices, Dog, Droplet, Drumstick, Dumbbell,
+  ChevronLeft, ChevronRight, ChevronUp, CircleCheck, ClipboardPaste, Coffee, Coins, Cookie, CreditCard, CupSoda, Dices, Dog, Droplet, Drumstick, Dumbbell,
   Ellipsis, Film, Fish, Flower, FolderPlus, Fuel, Gamepad2, Gem, Gift, Glasses, GraduationCap, Hammer, HandCoins, Heart, HeartPulse, House,
   IceCreamCone, Inbox, Lamp, Landmark, Leaf, Link2, List, LogOut, Luggage, Martini, MessageSquare, MoonStar, Mountain, Music, Package, Palette,
   PawPrint, Pencil, PiggyBank, Pill, Pizza, Plane, Plus, Popcorn, Receipt, Repeat, Salad, Sandwich, Scissors, ScrollText, Search, Settings, Shapes,
@@ -13,7 +13,7 @@ import {
 const MAP: Record<string, LucideIcon> = {
   "arrow-down": ArrowDown, bell: Bell, "bell-ring": BellRing, "moon-star": MoonStar, share: Share, "arrow-up": ArrowUp, "arrow-left-right": ArrowLeftRight, banknote: Banknote, "book-open": BookOpen,
   "building-2": Building2, bus: Bus, car: Car, "chart-pie": ChartPie, check: Check, "chevron-down": ChevronDown,
-  "chevron-left": ChevronLeft, "chevron-right": ChevronRight, "circle-check": CircleCheck, "clipboard-paste": ClipboardPaste, link: Link2, "message-square": MessageSquare, coffee: Coffee, coins: Coins,
+  "chevron-left": ChevronLeft, "chevron-right": ChevronRight, "chevron-up": ChevronUp, "circle-check": CircleCheck, "clipboard-paste": ClipboardPaste, link: Link2, "message-square": MessageSquare, coffee: Coffee, coins: Coins,
   dumbbell: Dumbbell, ellipsis: Ellipsis, "folder-plus": FolderPlus, "gamepad-2": Gamepad2, gift: Gift,
   "graduation-cap": GraduationCap, "heart-pulse": HeartPulse, house: House, inbox: Inbox, landmark: Landmark, list: List,
   "log-out": LogOut, package: Package, "paw-print": PawPrint, pencil: Pencil, "piggy-bank": PiggyBank, pill: Pill,
@@ -31,6 +31,13 @@ const MAP: Record<string, LucideIcon> = {
   sofa: Sofa, soup: Soup, sprout: Sprout, star: Star, stethoscope: Stethoscope, store: Store, syringe: Syringe, tent: Tent, ticket: Ticket,
   "train-front": TrainFront, "tree-pine": TreePine, trophy: Trophy, users: Users, vault: Vault, "washing-machine": WashingMachine,
 };
+
+/** 처음에 보여 주는 세 줄. 가장 자주 쓸 만한 것들 */
+export const COMMON_ICONS = [
+  "utensils", "coffee", "shopping-basket", "bus", "car", "house",
+  "building-2", "smartphone", "zap", "repeat", "pill", "shirt",
+  "wallet", "landmark", "coins", "piggy-bank", "trending-up", "ellipsis",
+];
 
 /** 카테고리·자산 그룹 아이콘으로 고를 수 있는 것 */
 export const PICKABLE_ICONS = [
