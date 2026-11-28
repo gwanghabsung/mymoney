@@ -9,9 +9,11 @@ import { dividendCats } from "@/lib/dividend";
 import { dateKey, josa, onlyDigits, won } from "@/lib/format";
 import { BASE_RATE_DEFAULT, TAX_NORMAL, baseInterestOf } from "@/lib/product";
 import {
-  CURRENCY_LABEL, USD_KRW_DEFAULT, exposureOf, heldLabel, holdingStat, matchesHolding, pctLabel, tradeDate, tradeStat,
+  CURRENCY_LABEL, PAY_FREQ, USD_KRW_DEFAULT, exposureOf, heldLabel, holdingStat, matchesHolding, pctLabel,
+  freqLabel, perYearOf, plannedYear, plannedYieldPct, tradeDate, tradeStat,
 } from "@/lib/stock";
-import type { AssetGroup, Holding, Trade } from "@/lib/types";
+import type { Stat } from "@/lib/stock";
+import type { AssetGroup, Holding, PayFreq, Trade } from "@/lib/types";
 import { Icon, IconTile } from "../Icon";
 import { Seg, Sheet, Skeleton, Switch, useBusy, useToast } from "../ui";
 import { BackBar } from "./Settings";
@@ -21,6 +23,17 @@ const priceLabel = (v: number, cur: Holding["currency"]) =>
   cur === "USD" ? `$${v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : `${won(v)}원`;
 const signed = (v: number) => `${v >= 0 ? "+" : "-"}${won(Math.abs(v))}원`;
 const tone = (v: number) => (v > 0 ? "inc" : v < 0 ? "danger" : "");
+
+type SortKey = "name" | "value" | "priceGain" | "dividend" | "totalGain";
+/** 표 머리에 놓는 칸. 누르면 그 칸으로 줄을 세운다 */
+const SORTS: [key: SortKey, label: string][] = [
+  ["name", "종목"], ["value", "평가금액"], ["priceGain", "매매차익"], ["dividend", "받은 배당"], ["totalGain", "실제 이득"],
+];
+const valueFor = (st: Stat, key: SortKey) =>
+  key === "value" ? st.value : key === "priceGain" ? st.priceGain : key === "dividend" ? st.dividend : st.totalGain;
+/** 큰 것부터 → 작은 것부터 → 원래 차례 */
+const nextSort = (cur: { key: SortKey; dir: 1 | -1 } | null, key: SortKey) =>
+  cur?.key !== key ? { key, dir: -1 as const } : cur.dir === -1 ? { key, dir: 1 as const } : null;
 
 /** 주식·ETF를 종목별로 적고, 매매차익에 받은 배당까지 더해 실제로 얼마 벌었는지 본다 */
 export function Stocks() {
@@ -33,6 +46,7 @@ export function Stocks() {
   const { ids: divIds } = dividendCats(cats, goal);
   const { data: divTx } = useDividendTx(divIds);
   const [editing, setEditing] = useState<{ id?: string } | null>(null);
+  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 } | null>(null);
 
   if (!acc || !holdings) {
     return <main className="page"><BackBar title="주식 기록" href="/assets" /><Skeleton h={180} /><Skeleton h={240} /></main>;
@@ -60,6 +74,11 @@ export function Stocks() {
   const dividend = items.reduce((t, x) => t + x.stat.dividend, 0);
   const realized = items.reduce((t, x) => t + x.stat.realized, 0);
   const totalGain = priceGain + dividend + realized;
+  const sorted = sort
+    ? items.slice().sort((a, b) => sort.dir * (sort.key === "name"
+      ? a.h.name.localeCompare(b.h.name, "ko")
+      : valueFor(a.stat, sort.key) - valueFor(b.stat, sort.key)))
+    : items;
   const sells = items.reduce((t, x) => t + x.tr.sells.length, 0);
   const hasUsd = mine.some((h) => h.currency === "USD");
 
@@ -155,11 +174,24 @@ export function Stocks() {
           </div>
 
           <div className="sec-head"><h2>종목</h2><span className="cap">누르면 매수·매도를 적을 수 있어요</span></div>
+          <div className="chips wrap mobile-only" style={{ margin: "0 0 10px" }}>
+            {SORTS.map(([key, label]) => (
+              <button key={key} type="button" className={`chip soft${sort?.key === key ? " on" : ""}`}
+                aria-pressed={sort?.key === key} onClick={() => setSort(nextSort(sort, key))}>
+                {label}{sort?.key === key && <Icon name={sort.dir === -1 ? "chevron-down" : "chevron-up"} />}
+              </button>
+            ))}
+          </div>
           <section className="card tight hold-tbl">
             <div className="hold-head">
-              <span>종목</span><span>평가금액</span><span>매매차익</span><span>받은 배당</span><span>실제 이득</span>
+              {SORTS.map(([key, label]) => (
+                <button key={key} type="button" className={`h-sort${sort?.key === key ? " on" : ""}`}
+                  aria-label={`${label}로 정렬`} onClick={() => setSort(nextSort(sort, key))}>
+                  {label}{sort?.key === key && <Icon name={sort.dir === -1 ? "chevron-down" : "chevron-up"} />}
+                </button>
+              ))}
             </div>
-            {items.map(({ h, stat, tr }) => {
+            {sorted.map(({ h, stat, tr }) => {
               const g = acc.groups.find((x) => x.id === h.group_id);
               return (
                 <button key={h.id} type="button" className="hold-row" onClick={() => setEditing({ id: h.id })}>
@@ -191,7 +223,9 @@ export function Stocks() {
                     <span className="h-v num">
                       {stat.dividend > 0
                         ? <><b className="gold">+{won(stat.dividend)}원</b><small>{pctLabel(stat.dividendPct)}</small></>
-                        : <><b className="faint">—</b>{h.is_dividend && <small>아직 없어요</small>}</>}
+                        : plannedYear(h, usd) > 0
+                          ? <><b className="faint">—</b><small>예상 월 {won(plannedYear(h, usd) / 12)}원</small></>
+                          : <><b className="faint">—</b>{h.is_dividend && <small>아직 없어요</small>}</>}
                     </span>
                   </span>
 
@@ -286,6 +320,12 @@ function HoldingSheet({ h, groups, usd, trades, matched, onDone }: {
       {h.realized !== 0 && (
         <p className="cap-s num" style={{ marginTop: 10 }}>
           팔아서 번 돈 {signed(h.realized * rate)} · 평단과의 차이를 모은 금액이에요
+        </p>
+      )}
+      {h.is_dividend && plannedYear(h, usd) > 0 && (
+        <p className="cap-s num" style={{ marginTop: 10, lineHeight: 1.55 }}>
+          {freqLabel(h.pay_freq)} 1주당 {priceLabel(Number(h.dps), h.currency)} · 예상 월 {won(plannedYear(h, usd) / 12)}원
+          {" "}· 연 배당률 {plannedYieldPct(h).toFixed(2)}%
         </p>
       )}
       {h.is_dividend && (
@@ -410,6 +450,8 @@ function HoldingForm({ h, groups, count, usd, onDone, onBack }: {
   const [currency, setCurrency] = useState<Holding["currency"]>(h?.currency ?? "KRW");
   const [cur, setCur] = useState(h?.current_price != null ? String(h.current_price) : "");
   const [isDiv, setIsDiv] = useState(h?.is_dividend ?? false);
+  const [freq, setFreq] = useState<PayFreq | null>(h?.pay_freq ?? null);
+  const [dps, setDps] = useState(h?.dps ? String(h.dps) : "");
   const [divManual, setDivManual] = useState(h?.dividend_manual ?? 0);
   const [memo, setMemo] = useState(h?.memo ?? "");
   // 새 종목은 첫 매수를 함께 적는다
@@ -433,7 +475,8 @@ function HoldingForm({ h, groups, count, usd, onDone, onBack }: {
         id: h?.id, group_id: gid, name: name.trim(), ticker: ticker.trim().toUpperCase() || null, currency,
         current_price: price || null,
         price_on: price ? (price === Number(h?.current_price) ? h?.price_on ?? dateKey(new Date()) : dateKey(new Date())) : null,
-        is_dividend: isDiv, dividend_manual: isDiv ? divManual : 0, memo: memo.trim() || null,
+        is_dividend: isDiv, pay_freq: isDiv ? freq : null, dps: isDiv ? num(dps) : 0,
+        dividend_manual: isDiv ? divManual : 0, memo: memo.trim() || null,
         ...(h ? {} : { sort: count + 1 }),
       });
       if (!h && id) await saveTrade({ holding_id: id, kind: "buy", traded_on: on, shares: num(shares), price: num(avg) });
@@ -528,6 +571,29 @@ function HoldingForm({ h, groups, count, usd, onDone, onBack }: {
 
       {isDiv && (
         <>
+          <p className="lbl">얼마나 자주 주나요?</p>
+          <div className="chips wrap">
+            {PAY_FREQ.map((f) => (
+              <button key={f.key} type="button" className={`chip soft${freq === f.key ? " on" : ""}`} aria-pressed={freq === f.key}
+                onClick={() => setFreq(freq === f.key ? null : f.key)}>
+                {f.label}
+              </button>
+            ))}
+          </div>
+
+          <label className="lbl" htmlFor="h-dps">한 번에 1주당 ({unit}) <span style={{ color: "var(--ink3)" }}>(세금 떼기 전)</span></label>
+          <input id="h-dps" className="input num" inputMode="decimal" value={dps} placeholder={currency === "USD" ? "0.25" : "361"}
+            onChange={(e) => setDps(dec(e.target.value))} />
+          <p className="cap-s num" style={{ marginTop: 8, lineHeight: 1.55 }}>
+            {freq && num(dps) > 0
+              ? <>1년에 1주당 {priceLabel(num(dps) * perYearOf(freq), currency)}
+                {(num(cur) || (h ? h.avg_price : num(avg))) > 0
+                  && ` · 연 배당률 ${(((num(dps) * perYearOf(freq)) / (num(cur) || (h ? h.avg_price : num(avg)))) * 100).toFixed(2)}%`}
+                {h && h.shares > 0 && ` · 지금 보유로 월 ${won((h.shares * num(dps) * perYearOf(freq) * (currency === "USD" ? usd : 1)) / 12)}원`}
+              </>
+              : "주기와 1주당 배당금을 적으면 연 배당률과 예상 월 배당을 내 드려요. 배당 탭에서도 써요."}
+          </p>
+
           <label className="lbl" htmlFor="h-divman">가계부에 적기 전에 받은 배당 <span style={{ color: "var(--ink3)" }}>(원)</span></label>
           <input id="h-divman" className="input num" inputMode="numeric" value={divManual ? won(divManual) : ""} placeholder="0"
             onChange={(e) => setDivManual(Math.min(onlyDigits(e.target.value), 9_999_999_999))} />

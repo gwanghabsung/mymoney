@@ -80,7 +80,7 @@ export function Assets() {
       </section>
 
       {hasProducts && (
-        <Link href="/assets/products" className="notice">
+        <Link href="/assets/products" className="notice mobile-only">
           <IconTile name="receipt" color="#c2703d" small />
           <span style={{ flex: 1 }}>
             <span style={{ display: "block", fontSize: 15, fontWeight: 600 }}>상품 기록</span>
@@ -91,7 +91,7 @@ export function Assets() {
       )}
 
       {hasStocks && (
-        <Link href="/assets/stocks" className="notice">
+        <Link href="/assets/stocks" className="notice mobile-only">
           <IconTile name="trending-up" color="#3f6b8a" small />
           <span style={{ flex: 1 }}>
             <span style={{ display: "block", fontSize: 15, fontWeight: 600 }}>주식 기록</span>

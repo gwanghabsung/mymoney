@@ -6,7 +6,7 @@ import {
   saveDividendGoal, useSettings, useAccounts, useCategories, useDividendGoal, useDividendTx, useHoldings, useMonthTx, useTrades,
 } from "@/lib/data";
 import { dividendCats } from "@/lib/dividend";
-import { USD_KRW_DEFAULT, holdingStat, matchesHolding } from "@/lib/stock";
+import { USD_KRW_DEFAULT, freqLabel, holdingStat, matchesHolding, plannedYear, plannedYieldPct } from "@/lib/stock";
 import { addMonths, hhmm, josa, monthKey, onlyDigits, parseMonth, won } from "@/lib/format";
 import type { AssetGroup, Category, DividendGoal, Holding } from "@/lib/types";
 import { Icon, IconTile } from "../Icon";
@@ -44,17 +44,16 @@ export function Dividend() {
   const inMonth = (iso: string, m: string) => monthKey(new Date(iso)) === m;
   const rows = divTx ?? [];
 
-  // 배당주로 표시한 종목마다 그 종목에서 나온 배당을 모은다
-  const divHoldings = (holdings ?? []).filter((h) => !h.hidden && h.is_dividend);
-  const perHolding = divHoldings.map((h) => {
+  // 배당주로 표시했거나, 배당 기록이 실제로 붙은 종목마다 받은 배당을 모은다
+  const perHolding = (holdings ?? []).filter((h) => !h.hidden).map((h) => {
     const matched = rows.filter((r) => matchesHolding(h, r));
     const got = matched.reduce((t, r) => t + r.amount, 0);
     const last12 = matched
       .filter((r) => months12.some((m) => inMonth(r.occurred_at, m)))
       .reduce((t, r) => t + r.amount, 0);
-    return { h, got, last12, value: holdingStat(h, 0, usdRate).value };
-  });
-  const matchedIds = new Set(perHolding.flatMap((x) => rows.filter((r) => matchesHolding(x.h, r)).map((r) => r.id)));
+    return { h, matched, got, last12, value: holdingStat(h, 0, usdRate).value, plan: plannedYear(h, usdRate) };
+  }).filter((x) => x.h.is_dividend || x.matched.length > 0);
+  const matchedIds = new Set(perHolding.flatMap((x) => x.matched.map((r) => r.id)));
 
   // 원금 = 배당주 종목의 평가금액, 또는 고른 자산 그룹의 잔액 + 그 그룹의 종목
   const principalStocks = (holdings ?? []).filter((h) => !h.hidden && h.group_id && groupIds.includes(h.group_id));
@@ -70,10 +69,17 @@ export function Dividend() {
   const monthly = months12.map((m) => ({ m, v: sum((iso) => inMonth(iso, m)) }));
   const last12 = monthly.reduce((s, x) => s + x.v, 0);
 
+  // 종목에 적어 둔 배당 주기·1주당 금액으로 낸 1년치
+  const plannedYearTotal = perHolding.reduce((s, x) => s + x.plan, 0);
+  const plannedPct = principal > 0 ? (plannedYearTotal / principal) * 100 : 0;
+  const hasPlan = plannedYearTotal > 0;
+
   const trailingPct = principal > 0 ? (last12 / principal) * 100 : 0;
-  const yieldPct = goal?.yield_mode === "trailing" ? trailingPct : (goal?.yield_pct ?? DEFAULTS.yield_pct);
+  const mode = goal?.yield_mode ?? "manual";
+  const yieldPct = mode === "trailing" ? trailingPct : mode === "planned" ? plannedPct : (goal?.yield_pct ?? DEFAULTS.yield_pct);
   const targetMonthly = goal?.target_monthly ?? DEFAULTS.target_monthly;
-  const expected = (principal * yieldPct) / 100 / 12;
+  // 종목으로 낼 때는 평균 배당률이 아니라 종목마다 더한 값을 그대로 쓴다
+  const expected = mode === "planned" ? plannedYearTotal / 12 : (principal * yieldPct) / 100 / 12;
   const progress = targetMonthly > 0 ? Math.min(100, (expected / targetMonthly) * 100) : 0;
   const needPrincipal = yieldPct > 0 ? (targetMonthly * 12) / (yieldPct / 100) : 0;
 
@@ -100,7 +106,7 @@ export function Dividend() {
   const accName = (id: string | null) => (id ? acc.accounts.find((a) => a.id === id)?.name ?? "" : "");
   const needsSetup = !divCat || (byHoldings ? perHolding.length === 0 : groupIds.length === 0);
   const unmatched = rows.filter((r) => !matchedIds.has(r.id)).reduce((t, r) => t + r.amount, 0);
-  const holdingOf = (id: string) => perHolding.find((x) => rows.some((r) => r.id === id && matchesHolding(x.h, r)))?.h ?? null;
+  const holdingOf = (id: string) => perHolding.find((x) => x.matched.some((r) => r.id === id))?.h ?? null;
 
   return (
     <main className="page wide">
@@ -161,11 +167,11 @@ export function Dividend() {
           </div>
 
           <section className="card">
-            <p className="cap">이번 달 살 금액</p>
+            <p className="cap">목표까지 매달 살 금액</p>
             <p className="big num">{won(buyPlan)}원</p>
             <div style={{ marginTop: 12 }}><Bar pct={boughtPct} lv="gold" /></div>
             <p className="cap-s num" style={{ marginTop: 8 }}>
-              {won(bought)}원 샀어요
+              이번 달 {won(bought)}원 샀어요
               {buyPlan > bought && <> · <b style={{ color: "var(--ink)" }}>{won(buyPlan - bought)}원</b> 남았어요</>}
               {buyPlan > 0 && bought >= buyPlan && <> · 이번 달 몫을 다 샀어요</>}
             </p>
@@ -176,14 +182,15 @@ export function Dividend() {
             <div className="plan-row num">
               <span className="k">배당률</span>
               <span className="v">연 {yieldPct.toFixed(1)}%
-                <span className="pill mute" style={{ marginLeft: 4 }}>{goal?.yield_mode === "trailing" ? "최근 12개월" : "직접 적음"}</span>
+                <span className="pill mute" style={{ marginLeft: 4 }}>{mode === "trailing" ? "최근 12개월" : mode === "planned" ? "종목에서 계산" : "직접 적음"}</span>
               </span>
             </div>
-            {goal?.yield_mode !== "trailing" && trailingPct > 0 && (
-              <p className="cap-s num" style={{ marginTop: 2 }}>
-                받은 배당으로 재면 연 {trailingPct.toFixed(1)}%예요
+            {(mode !== "trailing" && trailingPct > 0) || (mode !== "planned" && hasPlan) ? (
+              <p className="cap-s num" style={{ marginTop: 2, lineHeight: 1.6 }}>
+                {mode !== "planned" && hasPlan && <>종목에 적어 둔 배당으로 재면 연 {plannedPct.toFixed(1)}%<br /></>}
+                {mode !== "trailing" && trailingPct > 0 && <>받은 배당으로 재면 연 {trailingPct.toFixed(1)}%</>}
               </p>
-            )}
+            ) : null}
             {byHoldings ? (
               <Link href="/assets/stocks" className="btn primary l" style={{ marginTop: 12 }}>이번 달 매수 적기</Link>
             ) : (
@@ -217,14 +224,15 @@ export function Dividend() {
             <>
               <div className="sec-head"><h2>종목별 배당</h2><Link href="/assets/stocks" className="cap">종목 고치기</Link></div>
               <section className="card tight">
-                {perHolding.slice().sort((a, b) => b.got - a.got).map(({ h, got, last12: got12, value }) => (
+                {perHolding.slice().sort((a, b) => b.plan - a.plan || b.got - a.got).map(({ h, got, last12: got12, value, plan }) => (
                   <div key={h.id} className="row">
                     <IconTile name="trending-up" color="#3f6b8a" />
                     <span className="main">
                       <span className="t">{h.name}{h.ticker ? ` · ${h.ticker}` : ""}</span>
                       <span className="s num">
-                        {value > 0 ? `${won(value)}원 보유` : "보유 없음"}
-                        {got12 > 0 && value > 0 && ` · 배당률 연 ${((got12 / value) * 100).toFixed(1)}%`}
+                        {plan > 0
+                          ? `${freqLabel(h.pay_freq)} · 예상 월 ${won(plan / 12)}원 · 연 ${plannedYieldPct(h).toFixed(1)}%`
+                          : `${value > 0 ? `${won(value)}원 보유` : "보유 없음"}${got12 > 0 && value > 0 ? ` · 배당률 연 ${((got12 / value) * 100).toFixed(1)}%` : ""}`}
                       </span>
                     </span>
                     <span className={`amt num ${got > 0 ? "gold" : ""}`}>{got > 0 ? `+${won(got)}원` : "아직"}</span>
@@ -261,19 +269,20 @@ export function Dividend() {
       </div>
 
       <Sheet open={editing} onClose={() => setEditing(false)} label="배당 목표">
-        {editing && <GoalForm goal={goal ?? null} cats={cats} groups={acc.groups} holdings={holdings ?? []} trailingPct={trailingPct} onDone={() => setEditing(false)} />}
+        {editing && <GoalForm goal={goal ?? null} cats={cats} groups={acc.groups} holdings={holdings ?? []}
+          trailingPct={trailingPct} plannedPct={plannedPct} onDone={() => setEditing(false)} />}
       </Sheet>
     </main>
   );
 }
 
-function GoalForm({ goal, cats, groups, holdings, trailingPct, onDone }: {
+function GoalForm({ goal, cats, groups, holdings, trailingPct, plannedPct, onDone }: {
   goal: DividendGoal | null; cats: Category[]; groups: AssetGroup[]; holdings: Holding[];
-  trailingPct: number; onDone: () => void;
+  trailingPct: number; plannedPct: number; onDone: () => void;
 }) {
   const [monthly, setMonthly] = useState(goal?.target_monthly ?? DEFAULTS.target_monthly);
   const [date, setDate] = useState(goal?.target_date ? goal.target_date.slice(0, 7) : addMonths(monthKey(new Date()), DEFAULTS.months));
-  const [mode, setMode] = useState<"manual" | "trailing">(goal?.yield_mode ?? "manual");
+  const [mode, setMode] = useState<DividendGoal["yield_mode"]>(goal?.yield_mode ?? "manual");
   const [pct, setPct] = useState(String(goal?.yield_pct ?? DEFAULTS.yield_pct));
   const [picked, setPicked] = useState<string[]>(goal?.principal_group_ids ?? []);
   const [pmode, setPmode] = useState<"holdings" | "groups">(goal?.principal_mode ?? "holdings");
@@ -294,7 +303,7 @@ function GoalForm({ goal, cats, groups, holdings, trailingPct, onDone }: {
         target_monthly: monthly,
         target_date: `${date}-01`,
         yield_mode: mode,
-        yield_pct: mode === "manual" ? value : Number(trailingPct.toFixed(2)),
+        yield_pct: mode === "manual" ? value : Number((mode === "planned" ? plannedPct : trailingPct).toFixed(2)),
         principal_mode: pmode,
         principal_group_ids: picked,
         category_id: catId,
@@ -313,16 +322,23 @@ function GoalForm({ goal, cats, groups, holdings, trailingPct, onDone }: {
       <input id="goal-date" className="input" type="month" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
 
       <p className="lbl">배당률</p>
-      <Seg value={mode} onChange={setMode} options={[["manual", "직접 적기"], ["trailing", "최근 12개월"]]} />
+      <Seg value={mode} onChange={setMode}
+        options={[["planned", "종목에서"], ["trailing", "받은 배당"], ["manual", "직접 적기"]]} />
       {mode === "manual" ? (
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8 }}>
           <input className="input num" inputMode="decimal" style={{ flex: 1 }} value={pct} aria-label="연 배당률"
             onChange={(e) => setPct(e.target.value.replace(/[^\d.]/g, "").slice(0, 5))} />
           <span style={{ fontWeight: 600 }}>%</span>
         </div>
+      ) : mode === "trailing" ? (
+        <p className="cap-s num" style={{ marginTop: 8, lineHeight: 1.55 }}>
+          최근 12개월 받은 배당으로 계산하면 연 {trailingPct.toFixed(1)}%예요. 기록이 쌓이면 저절로 바뀌어요.
+        </p>
       ) : (
         <p className="cap-s num" style={{ marginTop: 8, lineHeight: 1.55 }}>
-          지금 기록으로 계산하면 연 {trailingPct.toFixed(1)}%예요. 기록이 쌓이면 저절로 바뀌어요.
+          {plannedPct > 0
+            ? <>종목에 적어 둔 배당 주기와 1주당 금액으로 계산하면 연 {plannedPct.toFixed(1)}%예요. 종목을 고치면 저절로 바뀌어요.</>
+            : <>주식 기록에서 배당주에 <b>얼마나 자주</b> 주는지와 <b>1주당 얼마</b>인지를 적으면 여기서 계산해 드려요.</>}
         </p>
       )}
 

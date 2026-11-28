@@ -2,9 +2,10 @@
 
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { deleteTx, saveTx, useAccounts, useCategories } from "@/lib/data";
+import { deleteTx, saveTx, useAccounts, useCategories, useDividendGoal, useHoldings } from "@/lib/data";
+import { dividendCats } from "@/lib/dividend";
 import { dateKey, hhmm, onlyDigits, readKorean, won } from "@/lib/format";
-import type { Kind, Tx } from "@/lib/types";
+import type { Holding, Kind, Tx } from "@/lib/types";
 import { Icon, IconTile } from "./Icon";
 import { Seg, Sheet, useBusy, useToast } from "./ui";
 
@@ -41,6 +42,8 @@ const writeLast = (k: Kind, id: string) => { try { localStorage.setItem(lastAcco
 function TxForm({ args, onDone }: { args: OpenArgs; onDone: () => void }) {
   const { data: cats } = useCategories();
   const { data: acc } = useAccounts();
+  const { data: goal } = useDividendGoal();
+  const { data: holdings } = useHoldings();
   const router = useRouter();
   const toast = useToast();
   const { busy, run } = useBusy();
@@ -65,6 +68,7 @@ function TxForm({ args, onDone }: { args: OpenArgs; onDone: () => void }) {
   const [account, setAccount] = useState<string | null>(tx?.account_id ?? draft?.accountId ?? null);
   const [toAccount, setToAccount] = useState<string | null>(tx?.to_account_id ?? null);
   const [memo, setMemo] = useState(tx?.memo ?? draft?.memo ?? "");
+  const [holding, setHolding] = useState<string | null>(tx?.holding_id ?? null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   // 카테고리를 아직 안 건드렸으면 고치려는 기록의 카테고리를 보여 준다
@@ -86,6 +90,11 @@ function TxForm({ args, onDone }: { args: OpenArgs; onDone: () => void }) {
   const accountId = account ?? (payable.some((a) => a.id === fallbackAccount) ? fallbackAccount : preferred[0]?.id ?? null);
   const toAccountId = toAccount ?? preferred.find((a) => a.id !== accountId)?.id ?? null;
 
+  // 배당금으로 적을 때는 어느 종목에서 받았는지 고른다 (안 고르면 티커·메모로 짐작)
+  const { ids: divIds } = dividendCats(cats, goal);
+  const pickHolding = kind === "income" && !!topId && divIds.includes(topId);
+  const hList = (holdings ?? []).filter((h) => !h.hidden || h.id === holding);
+
   const catKind = kind === "income" ? "income" : "expense";
   const tops = (cats ?? []).filter((c) => c.kind === catKind && !c.parent_id && (!c.hidden || c.id === topId));
   const subs = (cats ?? []).filter((c) => c.parent_id === topId && (!c.hidden || c.id === subId));
@@ -97,6 +106,7 @@ function TxForm({ args, onDone }: { args: OpenArgs; onDone: () => void }) {
     setKind(k);
     setTop(null); setSub(null); setCatTouched(true);
     setAccount(null);
+    setHolding(null);
   }
 
   async function save() {
@@ -115,6 +125,7 @@ function TxForm({ args, onDone }: { args: OpenArgs; onDone: () => void }) {
         account_id: accountId,
         to_account_id: kind === "transfer" ? toAccountId : null,
         memo: memo.trim() || null,
+        holding_id: pickHolding ? holding : null,
       });
     });
     if (!ok) return;
@@ -183,6 +194,29 @@ function TxForm({ args, onDone }: { args: OpenArgs; onDone: () => void }) {
         </>
       )}
 
+      {pickHolding && (
+        <>
+          <div className="kv">
+            <label className="k" htmlFor="tx-holding">어느 종목</label>
+            <span className="v">
+              <select id="tx-holding" value={holding ?? ""} onChange={(e) => setHolding(e.target.value || null)}>
+                <option value="">{hList.length ? "안 골랐어요" : "주식 기록에 종목을 먼저 적어 주세요"}</option>
+                <HoldingOptions list={hList} />
+              </select>
+              <Icon name="chevron-down" className="chev" />
+            </span>
+          </div>
+          {!holding && (
+            <p className="cap-s" style={{ margin: "-2px 4px 10px", lineHeight: 1.55 }}>
+              {hList.length
+                ? "고르면 그 종목의 배당으로 바로 세요. 안 고르면 티커나 메모로 짐작해요."
+                : <>주식 기록에서 종목을 적으면 여기서 고를 수 있어요.{" "}
+                  <button type="button" className="link-in" onClick={() => { onDone(); router.push("/assets/stocks"); }}>주식 기록 열기</button></>}
+            </p>
+          )}
+        </>
+      )}
+
       <div className="kv">
         <label className="k" htmlFor="tx-date">날짜</label>
         <span className="v"><input id="tx-date" type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} /></span>
@@ -209,6 +243,22 @@ function TxForm({ args, onDone }: { args: OpenArgs; onDone: () => void }) {
         </button>
       )}
     </div>
+  );
+}
+
+/** 배당주로 표시한 종목을 먼저 보여 준다 */
+function HoldingOptions({ list }: { list: Holding[] }) {
+  const div = list.filter((h) => h.is_dividend);
+  const rest = list.filter((h) => !h.is_dividend);
+  const label = (h: Holding) => `${h.name}${h.ticker ? ` · ${h.ticker}` : ""}`;
+  if (!div.length || !rest.length) {
+    return <>{list.map((h) => <option key={h.id} value={h.id}>{label(h)}</option>)}</>;
+  }
+  return (
+    <>
+      <optgroup label="배당주">{div.map((h) => <option key={h.id} value={h.id}>{label(h)}</option>)}</optgroup>
+      <optgroup label="그 밖의 종목">{rest.map((h) => <option key={h.id} value={h.id}>{label(h)}</option>)}</optgroup>
+    </>
   );
 }
 

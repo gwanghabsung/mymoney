@@ -19,7 +19,7 @@ export type AssetGroup = { id: string; name: string; icon: string; color: string
 export type DividendGoal = {
   target_monthly: number;
   target_date: string;
-  yield_mode: "manual" | "trailing";
+  yield_mode: "manual" | "trailing" | "planned";
   yield_pct: number;
   principal_group_ids: string[];
   category_id: string | null;
@@ -57,6 +57,9 @@ export type Account = {
 };
 
 /** 주식·ETF·코인 종목 하나. 주식 그룹(is_stock)에 든 자산은 종목 단위로 기록한다. */
+/** 배당 주기 */
+export type PayFreq = "weekly" | "monthly" | "quarterly" | "semiannual" | "annual";
+
 export type Holding = {
   id: string;
   group_id: string | null;
@@ -68,6 +71,10 @@ export type Holding = {
   current_price: number | null;
   price_on: string | null;
   is_dividend: boolean;
+  /** 배당을 얼마나 자주 주는지 */
+  pay_freq: PayFreq | null;
+  /** 한 번에 1주당 받는 배당 (그 종목의 통화, 세금 떼기 전) */
+  dps: number;
   /** 앱에 기록하기 전에 받은 배당 (원) */
   dividend_manual: number;
   /** 팔아서 실제로 번 돈. 매매 기록에서 저절로 센다 */
@@ -101,6 +108,8 @@ export type Tx = {
   memo: string | null;
   source: string;
   ticker: string | null;
+  /** 배당금을 어느 종목에서 받았는지. 고르면 짐작보다 이게 먼저다 */
+  holding_id: string | null;
 };
 
 export type TxInput = Omit<Tx, "id" | "source" | "ticker"> & { id?: string };

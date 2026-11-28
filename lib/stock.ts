@@ -1,4 +1,4 @@
-import type { Holding, Trade } from "./types";
+import type { Holding, PayFreq, Trade } from "./types";
 
 export const CURRENCY_LABEL: Record<Holding["currency"], string> = { KRW: "원", USD: "달러" };
 /** 달러 종목을 원으로 바꿀 때 쓰는 기본 환율. 설정에서 고칠 수 있다 */
@@ -52,8 +52,12 @@ function hasToken(hay: string, token: string) {
   return false;
 }
 
-/** 배당 기록이 이 종목 것인지. 문자에서 읽은 ticker 나 메모에 적힌 종목명·티커로 맞춰 본다 */
-export function matchesHolding(h: Holding, r: { memo: string | null; ticker: string | null }) {
+/**
+ * 배당 기록이 이 종목 것인지.
+ * 기록할 때 종목을 골랐으면 그게 먼저고, 안 골랐으면 문자에서 읽은 ticker 나 메모로 짐작한다.
+ */
+export function matchesHolding(h: Holding, r: { memo: string | null; ticker: string | null; holding_id?: string | null }) {
+  if (r.holding_id) return r.holding_id === h.id;
   const t = (h.ticker ?? "").trim().toUpperCase();
   if (t) {
     if ((r.ticker ?? "").trim().toUpperCase() === t) return true;
@@ -105,4 +109,30 @@ export function exposureOf(trades: Trade[], rate: number, now = Date.now()) {
     const days = Math.max(0, (now - new Date(`${t.traded_on}T00:00:00`).getTime()) / 86400000);
     return sum + (t.shares * t.price + t.fee) * rate * (days / 365);
   }, 0);
+}
+
+/** 배당 주기와 1년에 몇 번 주는지 */
+export const PAY_FREQ: { key: PayFreq; label: string; perYear: number }[] = [
+  { key: "weekly", label: "매주", perYear: 52 },
+  { key: "monthly", label: "매달", perYear: 12 },
+  { key: "quarterly", label: "분기", perYear: 4 },
+  { key: "semiannual", label: "반년", perYear: 2 },
+  { key: "annual", label: "해마다", perYear: 1 },
+];
+export const perYearOf = (f: PayFreq | null | undefined) => PAY_FREQ.find((x) => x.key === f)?.perYear ?? 0;
+export const freqLabel = (f: PayFreq | null | undefined) => PAY_FREQ.find((x) => x.key === f)?.label ?? "";
+
+/** 종목에 적어 둔 배당으로 본 1년치 (원). 주기나 금액을 안 적었으면 0 */
+export function plannedYear(h: Holding, usdKrw = USD_KRW_DEFAULT) {
+  const n = perYearOf(h.pay_freq);
+  if (!h.is_dividend || !n || !h.dps) return 0;
+  return h.shares * Number(h.dps) * n * (h.currency === "USD" ? usdKrw : 1);
+}
+
+/** 지금 가격 대비 연 배당률 %. 지금 가격이 없으면 평단으로 본다 */
+export function plannedYieldPct(h: Holding) {
+  const n = perYearOf(h.pay_freq);
+  const price = Number(h.current_price ?? 0) || h.avg_price;
+  if (!h.is_dividend || !n || !h.dps || price <= 0) return 0;
+  return ((Number(h.dps) * n) / price) * 100;
 }

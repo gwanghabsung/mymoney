@@ -245,47 +245,74 @@ export async function buildInput(db: SupabaseClient, userId: string, month: stri
   return dividend ? { ...input, dividend } : input;
 }
 
+const valueOf = (h: Holding, usd: number) => holdingStat({
+  ...h,
+  shares: Number(h.shares), avg_price: Number(h.avg_price),
+  current_price: h.current_price == null ? null : Number(h.current_price),
+  dividend_manual: Number(h.dividend_manual ?? 0), realized: Number(h.realized ?? 0),
+}, 0, usd).value;
+
 /** 배당 진행 상황. 목표를 아직 안 정했으면 넣지 않는다 */
 async function dividendBlock(db: SupabaseClient, userId: string, month: string) {
   const { data: goal } = await db.from("dividend_goal").select("*").eq("user_id", userId).maybeSingle();
-  const groupIds = (goal?.principal_group_ids as string[] | null) ?? [];
-  if (!goal || groupIds.length === 0) return null;
+  if (!goal) return null;
+  const byHoldings = ((goal.principal_mode as string | null) ?? "holdings") === "holdings";
+  const groupIds = (goal.principal_group_ids as string[] | null) ?? [];
+  if (!byHoldings && groupIds.length === 0) return null;
 
-  const [accounts, stocks, settings] = await Promise.all([
-    allRows<{ id: string; opening_balance: number }>((a, b) =>
-      db.from("accounts").select("id, opening_balance").eq("user_id", userId).eq("hidden", false).in("group_id", groupIds).range(a, b)),
-    allRows<Holding>((a, b) =>
-      db.from("holdings").select("*").eq("user_id", userId).eq("hidden", false).in("group_id", groupIds).range(a, b)),
-    db.from("settings").select("usd_krw").eq("user_id", userId).maybeSingle().then((r) => r.data),
-  ]);
-  if (!accounts.length && !stocks.length) return null;
-  const ids = accounts.map((a) => a.id);
-
-  const moves = ids.length
-    ? await allRows<{ kind: string; amount: number; account_id: string | null; to_account_id: string | null; occurred_at: string }>((a, b) =>
-        db.from("transactions").select("kind, amount, account_id, to_account_id, occurred_at").eq("user_id", userId)
-          .or(`account_id.in.(${ids.join(",")}),to_account_id.in.(${ids.join(",")})`).range(a, b))
-    : [];
-
-  // 원금 = 고른 그룹의 계좌 잔액 + 그 그룹에 적어 둔 종목 평가금액
-  const usd = Number(settings?.usd_krw ?? USD_KRW_DEFAULT);
-  let principal = accounts.reduce((s, a) => s + Number(a.opening_balance), 0)
-    + stocks.reduce((s, h) => s + holdingStat(
-        { ...h, shares: Number(h.shares), avg_price: Number(h.avg_price), current_price: h.current_price == null ? null : Number(h.current_price), dividend_manual: Number(h.dividend_manual ?? 0) },
-        0, usd,
-      ).value, 0);
+  const usd = Number(
+    (await db.from("settings").select("usd_krw").eq("user_id", userId).maybeSingle()).data?.usd_krw ?? USD_KRW_DEFAULT,
+  );
+  let principal = 0;
   let bought = 0;
-  for (const t of moves) {
-    const into = !!t.to_account_id && ids.includes(t.to_account_id);
-    const outOf = !!t.account_id && ids.includes(t.account_id);
-    const amt = Number(t.amount);
-    if (t.kind === "income" && outOf) principal += amt;
-    if (t.kind === "expense" && outOf) principal -= amt;
-    if (t.kind === "transfer" && into) {
-      principal += amt;
-      if (kstMonth(t.occurred_at) === month) bought += amt;
+
+  if (byHoldings) {
+    // 원금 = 배당주로 표시한 종목의 평가금액, 이번 달 산 금액 = 이번 달 매수 기록
+    const stocks = await allRows<Holding>((a, b) =>
+      db.from("holdings").select("*").eq("user_id", userId).eq("hidden", false).eq("is_dividend", true).range(a, b));
+    if (!stocks.length) return null;
+    principal = stocks.reduce((s, h) => s + valueOf(h, usd), 0);
+
+    const owned = new Map(stocks.map((h) => [h.id, h.currency === "USD" ? usd : 1]));
+    const trades = await allRows<{ holding_id: string; kind: string; shares: number; price: number; fee: number; traded_on: string }>(
+      (a, b) => db.from("trades").select("holding_id, kind, shares, price, fee, traded_on").eq("user_id", userId).eq("kind", "buy").range(a, b));
+    for (const t of trades) {
+      if (t.traded_on.slice(0, 7) !== month) continue;
+      const rate = owned.get(t.holding_id);
+      if (rate) bought += (Number(t.shares) * Number(t.price) + Number(t.fee ?? 0)) * rate;
     }
-    if (t.kind === "transfer" && outOf) principal -= amt;
+    bought = Math.round(bought);
+  } else {
+    const [accounts, stocks] = await Promise.all([
+      allRows<{ id: string; opening_balance: number }>((a, b) =>
+        db.from("accounts").select("id, opening_balance").eq("user_id", userId).eq("hidden", false).in("group_id", groupIds).range(a, b)),
+      allRows<Holding>((a, b) =>
+        db.from("holdings").select("*").eq("user_id", userId).eq("hidden", false).in("group_id", groupIds).range(a, b)),
+    ]);
+    if (!accounts.length && !stocks.length) return null;
+    const ids = accounts.map((a) => a.id);
+
+    const moves = ids.length
+      ? await allRows<{ kind: string; amount: number; account_id: string | null; to_account_id: string | null; occurred_at: string }>((a, b) =>
+          db.from("transactions").select("kind, amount, account_id, to_account_id, occurred_at").eq("user_id", userId)
+            .or(`account_id.in.(${ids.join(",")}),to_account_id.in.(${ids.join(",")})`).range(a, b))
+      : [];
+
+    // 원금 = 고른 그룹의 계좌 잔액 + 그 그룹에 적어 둔 종목 평가금액
+    principal = accounts.reduce((s, a) => s + Number(a.opening_balance), 0)
+      + stocks.reduce((s, h) => s + valueOf(h, usd), 0);
+    for (const t of moves) {
+      const into = !!t.to_account_id && ids.includes(t.to_account_id);
+      const outOf = !!t.account_id && ids.includes(t.account_id);
+      const amt = Number(t.amount);
+      if (t.kind === "income" && outOf) principal += amt;
+      if (t.kind === "expense" && outOf) principal -= amt;
+      if (t.kind === "transfer" && into) {
+        principal += amt;
+        if (kstMonth(t.occurred_at) === month) bought += amt;
+      }
+      if (t.kind === "transfer" && outOf) principal -= amt;
+    }
   }
 
   const yieldPct = Number(goal.yield_pct ?? 0);

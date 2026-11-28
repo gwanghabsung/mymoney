@@ -76,6 +76,7 @@ export function useHoldings() {
         current_price: r.current_price == null ? null : Number(r.current_price),
         dividend_manual: Number(r.dividend_manual ?? 0),
         realized: Number(r.realized ?? 0),
+        dps: Number(r.dps ?? 0),
       })),
     ),
   );
@@ -137,14 +138,17 @@ export function useDividendGoal() {
   return useData(["dividend-goal"], () => must<DividendGoal | null>(sb().from("dividend_goal").select("*").maybeSingle()));
 }
 
-export type DivTx = { id: string; amount: number; occurred_at: string; memo: string | null; account_id: string | null; source: string; ticker: string | null };
+export type DivTx = {
+  id: string; amount: number; occurred_at: string; memo: string | null;
+  account_id: string | null; source: string; ticker: string | null; holding_id: string | null;
+};
 
 /** 배당 카테고리(세부 포함)의 수입 기록 전체. 개수가 적어 한 번에 받아 화면에서 계산한다. */
 export function useDividendTx(categoryIds: string[]) {
   const key = categoryIds.slice().sort().join(",");
   return useData(categoryIds.length ? ["div-tx", key] : null, () =>
     allRows<DivTx>((a, b) =>
-      sb().from("transactions").select("id, amount, occurred_at, memo, account_id, source, ticker")
+      sb().from("transactions").select("id, amount, occurred_at, memo, account_id, source, ticker, holding_id")
         .eq("kind", "income").in("category_id", categoryIds)
         .order("occurred_at", { ascending: false }).range(a, b),
     ).then((rows) => rows.map((r) => ({ ...r, amount: Number(r.amount) }))),
@@ -304,7 +308,7 @@ export function useInboxCount() {
 // ───────── 쓰기 ─────────
 
 const refreshMoney = () =>
-  mutate((key) => Array.isArray(key) && ["tx", "totals", "accounts"].includes(key[0] as string));
+  mutate((key) => Array.isArray(key) && ["tx", "totals", "accounts", "div-tx"].includes(key[0] as string));
 
 export async function saveTx(input: TxInput) {
   const { id, ...row } = input;
@@ -342,11 +346,28 @@ export async function countTxOfCategory(id: string) {
   return count ?? 0;
 }
 
-/** 카테고리를 지운다. 그 카테고리로 적어 둔 기록은 moveTo(큰 카테고리)로 옮겨 남긴다. */
-export async function deleteCategory(id: string, moveTo: string | null) {
-  await must(sb().from("transactions").update({ category_id: moveTo }).eq("category_id", id).select("id"));
+/** 이 카테고리(세부 포함)에 딸린 것이 얼마나 되는지. 지우기 전에 보여 준다 */
+export async function countCategoryUse(ids: string[]) {
+  const [tx, rules] = await Promise.all([
+    sb().from("transactions").select("id", { count: "exact", head: true }).in("category_id", ids),
+    sb().from("recurring_rules").select("id", { count: "exact", head: true }).in("category_id", ids),
+  ]);
+  if (tx.error) throw new Error(tx.error.message);
+  if (rules.error) throw new Error(rules.error.message);
+  return { tx: tx.count ?? 0, rules: rules.count ?? 0 };
+}
+
+/**
+ * 카테고리를 지운다. 적어 둔 기록과 정기지출은 moveTo 로 옮겨 남긴다.
+ * alsoIds 에 세부 카테고리 id 를 같이 넘기면 그 기록까지 옮긴다 (세부는 DB 에서 함께 지워진다).
+ */
+export async function deleteCategory(id: string, moveTo: string | null, alsoIds: string[] = []) {
+  const ids = [id, ...alsoIds];
+  await must(sb().from("transactions").update({ category_id: moveTo }).in("category_id", ids).select("id"));
+  if (moveTo) await must(sb().from("recurring_rules").update({ category_id: moveTo }).in("category_id", ids).select("id"));
   await must(sb().from("categories").delete().eq("id", id).select("id"));
   await mutate(["categories"]);
+  await mutate(["recurring"]);
   await refreshMoney();
 }
 
