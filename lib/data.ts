@@ -6,7 +6,7 @@ import { callApi } from "./push-client";
 import { sb } from "./supabase";
 import { addMonths, monthStart } from "./format";
 import type { RecurringRule } from "./recurring";
-import type { Account, AssetGroup, Budget, Category, DividendGoal, Total, Tx, TxInput } from "./types";
+import type { Account, AssetGroup, Budget, Category, DividendGoal, Holding, Total, Tx, TxInput } from "./types";
 
 // ───────── 읽기 ─────────
 
@@ -56,11 +56,28 @@ export function useAccounts() {
         rate_pct: a.rate_pct == null ? null : Number(a.rate_pct),
         monthly_amount: a.monthly_amount == null ? null : Number(a.monthly_amount),
         closed_amount: a.closed_amount == null ? null : Number(a.closed_amount),
+        closed_principal: a.closed_principal == null ? null : Number(a.closed_principal),
+        closed_interest: a.closed_interest == null ? null : Number(a.closed_interest),
         tax_pct: Number(a.tax_pct ?? 15.4),
         balance: bal.get(a.id) ?? Number(a.opening_balance),
       })),
     };
   });
+}
+
+/** 주식 종목 기록 전체 */
+export function useHoldings() {
+  return useData(["holdings"], () =>
+    must<Holding[]>(sb().from("holdings").select("*").order("sort").order("created_at")).then((rows) =>
+      rows.map((r) => ({
+        ...r,
+        shares: Number(r.shares),
+        avg_price: Number(r.avg_price),
+        current_price: r.current_price == null ? null : Number(r.current_price),
+        dividend_manual: Number(r.dividend_manual ?? 0),
+      })),
+    ),
+  );
 }
 
 /** 한 달 기록 전체 (최신순) */
@@ -96,14 +113,14 @@ export function useDividendGoal() {
   return useData(["dividend-goal"], () => must<DividendGoal | null>(sb().from("dividend_goal").select("*").maybeSingle()));
 }
 
-export type DivTx = { id: string; amount: number; occurred_at: string; memo: string | null; account_id: string | null; source: string };
+export type DivTx = { id: string; amount: number; occurred_at: string; memo: string | null; account_id: string | null; source: string; ticker: string | null };
 
 /** 배당 카테고리(세부 포함)의 수입 기록 전체. 개수가 적어 한 번에 받아 화면에서 계산한다. */
 export function useDividendTx(categoryIds: string[]) {
   const key = categoryIds.slice().sort().join(",");
   return useData(categoryIds.length ? ["div-tx", key] : null, () =>
     allRows<DivTx>((a, b) =>
-      sb().from("transactions").select("id, amount, occurred_at, memo, account_id, source")
+      sb().from("transactions").select("id, amount, occurred_at, memo, account_id, source, ticker")
         .eq("kind", "income").in("category_id", categoryIds)
         .order("occurred_at", { ascending: false }).range(a, b),
     ).then((rows) => rows.map((r) => ({ ...r, amount: Number(r.amount) }))),
@@ -215,10 +232,14 @@ export type Settings = {
   reminder_hour: number;
   inbox_alert: boolean;
   webhook_token: string;
+  /** 상품 성적을 견줄 한국 기준금리 % */
+  base_rate_pct: number;
+  /** 달러 종목을 원으로 바꿀 환율 */
+  usd_krw: number;
 };
 
 export function useSettings() {
-  return useData(["settings"], () => must<Settings | null>(sb().from("settings").select("budget_alerts, thresholds, nightly_reminder, reminder_hour, inbox_alert, webhook_token").maybeSingle()));
+  return useData(["settings"], () => must<Settings | null>(sb().from("settings").select("budget_alerts, thresholds, nightly_reminder, reminder_hour, inbox_alert, webhook_token, base_rate_pct, usd_krw").maybeSingle()));
 }
 
 /** 바로 화면에 반영하고 저장한다 */
@@ -308,6 +329,18 @@ export async function saveGroup(g: Partial<AssetGroup> & { name: string }) {
   if (id) await must(sb().from("asset_groups").update(row).eq("id", id).select());
   else await must(sb().from("asset_groups").insert(row).select());
   await mutate(["accounts"]);
+}
+
+export async function saveHolding(h: Partial<Holding> & { name: string }) {
+  const { id, ...row } = h;
+  if (id) await must(sb().from("holdings").update(row).eq("id", id).select());
+  else await must(sb().from("holdings").insert(row).select());
+  await mutate(["holdings"]);
+}
+
+export async function deleteHolding(id: string) {
+  await must(sb().from("holdings").delete().eq("id", id).select("id"));
+  await mutate(["holdings"]);
 }
 
 // ───────── 계산 도우미 ─────────

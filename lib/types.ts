@@ -14,7 +14,7 @@ export type Category = {
 };
 
 /** kind "debt" 그룹은 빚. 잔액을 마이너스로 저장하고 화면에는 "남은 빚"으로 보여 준다. */
-export type AssetGroup = { id: string; name: string; icon: string; color: string; sort: number; kind: "asset" | "debt"; is_product: boolean };
+export type AssetGroup = { id: string; name: string; icon: string; color: string; sort: number; kind: "asset" | "debt"; is_product: boolean; is_stock: boolean };
 
 export type DividendGoal = {
   target_monthly: number;
@@ -46,6 +46,29 @@ export type Account = {
   tax_pct: number;
   closed_on: string | null;
   closed_amount: number | null;
+  /** 끝낸 상품에 실제로 넣은 돈 모두 */
+  closed_principal: number | null;
+  /** 끝낸 상품에서 실제로 손에 들어온 이자 (세금 뗀 뒤) */
+  closed_interest: number | null;
+};
+
+/** 주식·ETF·코인 종목 하나. 주식 그룹(is_stock)에 든 자산은 종목 단위로 기록한다. */
+export type Holding = {
+  id: string;
+  group_id: string | null;
+  name: string;
+  ticker: string | null;
+  currency: "KRW" | "USD";
+  shares: number;
+  avg_price: number;
+  current_price: number | null;
+  price_on: string | null;
+  is_dividend: boolean;
+  /** 앱에 기록하기 전에 받은 배당 (원) */
+  dividend_manual: number;
+  memo: string | null;
+  sort: number;
+  hidden: boolean;
 };
 
 export type Tx = {

@@ -1,15 +1,24 @@
 "use client";
 
-import { useAccounts } from "@/lib/data";
-import { won } from "@/lib/format";
-import { PRODUCT_LABEL, dateLabel, maturityLabel, productPlan } from "@/lib/product";
+import { useState } from "react";
+import { saveAccount, saveSettings, useAccounts, useSettings, type AccountsData } from "@/lib/data";
+import { dateKey, onlyDigits, won } from "@/lib/format";
+import {
+  BASE_RATE_DEFAULT, PRODUCT_LABEL, baseInterestOf, dateLabel, maturityLabel, productPlan, productResult,
+} from "@/lib/product";
 import { IconTile } from "../Icon";
-import { Bar, Skeleton } from "../ui";
+import { Bar, Sheet, Skeleton, useBusy, useToast } from "../ui";
 import { BackBar } from "./Settings";
 
-/** 예금·적금·채권을 얼마나 넣었고 만기에 얼마 받는지 모아 보는 곳 */
+const rate = (v: number) => `연 ${v.toFixed(2)}%`;
+
+/** 예금·적금·채권을 얼마나 넣었고, 만기에 얼마 받고, 기준금리보다 얼마 더 벌었는지 */
 export function Products() {
   const { data } = useAccounts();
+  const [fixing, setFixing] = useState<AccountsData["accounts"][number] | null>(null);
+  const { data: s } = useSettings();
+  const base = Number(s?.base_rate_pct ?? BASE_RATE_DEFAULT);
+
   if (!data) return <main className="page"><BackBar title="상품 기록" href="/assets" /><Skeleton h={180} /><Skeleton h={240} /></main>;
 
   const productGroups = data.groups.filter((g) => g.is_product);
@@ -20,12 +29,16 @@ export function Products() {
     .map((a) => ({ a, plan: productPlan(a, a.balance) }))
     .sort((x, y) => (x.a.maturity_on ?? "9999").localeCompare(y.a.maturity_on ?? "9999"));
   const done = mine.filter((a) => a.closed_on)
-    .sort((x, y) => (y.closed_on ?? "").localeCompare(x.closed_on ?? ""));
+    .map((a) => ({ a, res: productResult(a, base) }))
+    .sort((x, y) => (y.a.closed_on ?? "").localeCompare(x.a.closed_on ?? ""));
 
-  const nowSum = live.reduce((s, x) => s + x.a.balance, 0);
-  const netSum = live.reduce((s, x) => s + (x.plan?.net ?? x.a.balance), 0);
-  const gainSum = live.reduce((s, x) => s + (x.plan ? x.plan.interest - x.plan.tax : 0), 0);
-  const doneSum = done.reduce((s, a) => s + Number(a.closed_amount ?? 0), 0);
+  const nowSum = live.reduce((t, x) => t + x.a.balance, 0);
+  const netSum = live.reduce((t, x) => t + (x.plan?.net ?? x.a.balance), 0);
+  const gainSum = live.reduce((t, x) => t + (x.plan ? x.plan.interest - x.plan.tax : 0), 0);
+  const doneSum = done.reduce((t, x) => t + Number(x.a.closed_amount ?? 0), 0);
+  const doneInterest = done.reduce((t, x) => t + (x.res?.interest ?? 0), 0);
+  const doneEdge = done.reduce((t, x) => t + (x.res?.gain ?? 0), 0);
+  const edgeKnown = done.some((x) => x.res);
 
   return (
     <main className="page wide">
@@ -54,6 +67,14 @@ export function Products() {
                   <div className="hr" />
                   <div className="plan-row num"><span className="k">지금까지 끝낸 상품</span><span className="v">{done.length}개</span></div>
                   <div className="plan-row num"><span className="k">그때 받은 돈 모두</span><span className="v gold">{won(doneSum)}원</span></div>
+                  {doneInterest > 0 && (
+                    <div className="plan-row num"><span className="k">그중 이자</span><span className="v inc">+{won(doneInterest)}원</span></div>
+                  )}
+                  {edgeKnown && (
+                    <div className="plan-row num"><span className="k">기준금리에 그냥 뒀을 때보다</span>
+                      <span className={`v ${doneEdge >= 0 ? "inc" : "danger"}`}>{doneEdge >= 0 ? "+" : "-"}{won(Math.abs(doneEdge))}원</span>
+                    </div>
+                  )}
                 </>
               )}
             </section>
@@ -64,6 +85,7 @@ export function Products() {
                 {live.map(({ a, plan }) => {
                   const g = groupOf(a.group_id)!;
                   const pct = plan && plan.principal > 0 ? Math.min(100, (a.balance / plan.principal) * 100) : 0;
+                  const edge = plan ? plan.interest - plan.tax - baseInterestOf(plan.exposure, base) : 0;
                   return (
                     <section key={a.id} className="card" style={{ padding: "16px 20px" }}>
                       <div className="ag-head">
@@ -92,6 +114,9 @@ export function Products() {
                           <>
                             <div className="plan-row num"><span className="k">만기일</span><span className="v">{dateLabel(a.maturity_on)}</span></div>
                             <div className="plan-row num"><span className="k">이자 (세금 떼고)</span><span className="v inc">+{won(plan.interest - plan.tax)}원</span></div>
+                            <div className="plan-row num"><span className="k">기준금리 {base}%보다</span>
+                              <span className={`v ${edge >= 0 ? "inc" : "danger"}`}>{edge >= 0 ? "+" : "-"}{won(Math.abs(edge))}원</span>
+                            </div>
                             <div className="plan-row num" style={{ borderTop: "1px solid var(--line)", marginTop: 4, paddingTop: 10 }}>
                               <span className="k">만기에 받는 돈</span><span className="v" style={{ fontSize: 17, fontWeight: 700 }}>{won(plan.net)}원</span>
                             </div>
@@ -110,30 +135,178 @@ export function Products() {
 
           <div className="col">
             <div className="sec-head"><h2>끝난 상품</h2>{done.length > 0 && <span className="cap num">{done.length}개 · {won(doneSum)}원</span>}</div>
-            <section className="card tight">
-              {done.length ? done.map((a) => {
-                const g = groupOf(a.group_id)!;
-                return (
-                  <div key={a.id} className="row">
-                    <IconTile name={g.icon} color={g.color} />
-                    <span className="main">
-                      <span className="t">{a.name}</span>
-                      <span className="s">
-                        {a.product_type ? PRODUCT_LABEL[a.product_type] : g.name}
-                        {a.rate_pct ? ` · 연 ${a.rate_pct}%` : ""} · {dateLabel(a.closed_on)}
+
+            {done.length === 0 ? (
+              <section className="card tight"><p className="empty">만기가 된 상품을 끝내면 여기에 쌓여요</p></section>
+            ) : done.map(({ a, res }) => {
+              const g = groupOf(a.group_id)!;
+              return (
+                <section key={a.id} className="card" style={{ padding: "16px 20px" }}>
+                  <div className="ag-head">
+                    <IconTile name={g.icon} color={g.color} small />
+                    <span style={{ minWidth: 0 }}>
+                      <span className="t" style={{ display: "block" }}>{a.name}</span>
+                      <span className="s" style={{ display: "block" }}>
+                        {a.product_type ? PRODUCT_LABEL[a.product_type] : g.name} · {dateLabel(a.closed_on)}
+                        {res ? ` · ${res.months}개월` : ""}
                       </span>
                     </span>
-                    <span className="amt num gold">{won(Number(a.closed_amount ?? 0))}원</span>
+                    {res
+                      ? <span className={`pill ${res.realRate + 0.005 >= res.statedNet ? "inc" : "mute"} num`}>실제 {rate(res.realRate)}</span>
+                      : <span className="amt num gold">{won(Number(a.closed_amount ?? 0))}원</span>}
                   </div>
-                );
-              }) : <p className="empty">만기가 된 상품을 끝내면 여기에 쌓여요</p>}
-            </section>
-            <p className="cap-s center" style={{ marginTop: 12, lineHeight: 1.6 }}>
-              이자는 단리로 계산해요. 은행 계산과 몇 원 다를 수 있어요.
-            </p>
+
+                  {res ? (
+                    <div style={{ marginTop: 10 }}>
+                      <div className="plan-row num"><span className="k">넣은 돈 모두</span><span className="v">{won(res.principal)}원</span></div>
+                      <div className="plan-row num"><span className="k">실제로 받은 이자</span><span className="v inc">+{won(res.interest)}원</span></div>
+                      <div className="plan-row num"><span className="k">받은 돈</span><span className="v">{won(res.got)}원</span></div>
+                      <div className="hr" style={{ margin: "12px 0 6px" }} />
+                      {res.statedRate > 0 && (
+                        <div className="plan-row num">
+                          <span className="k">적어 둔 이율</span>
+                          <span className="v">{rate(res.statedRate)}
+                            {res.statedNet < res.statedRate - 0.005 ? ` (세금 떼면 ${rate(res.statedNet)})` : ""}
+                          </span>
+                        </div>
+                      )}
+                      <div className="plan-row num"><span className="k">실제 이율</span><span className="v"><b>{rate(res.realRate)}</b></span></div>
+                      <div className="plan-row num"><span className="k">기준금리 {base}%였다면</span><span className="v">+{won(res.baseInterest)}원</span></div>
+                      <div className="plan-row num hi" style={{ borderTop: "1px solid var(--line)", marginTop: 4, paddingTop: 10 }}>
+                        <span className="k">{res.gain >= 0 ? "그보다 더 번 돈" : "그보다 덜 번 돈"}</span>
+                        <span className={`v ${res.gain >= 0 ? "inc" : "danger"}`} style={{ fontSize: 17, fontWeight: 700 }}>
+                          {res.gain >= 0 ? "+" : "-"}{won(Math.abs(res.gain))}원
+                        </span>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="cap-s" style={{ marginTop: 10, lineHeight: 1.55 }}>
+                      실제로 받은 이자를 적으면 실제 이율과 기준금리와의 차이를 내 드려요.
+                    </p>
+                  )}
+                  <button type="button" className="btn m soft" style={{ marginTop: 12 }} onClick={() => setFixing(a)}>
+                    {res ? "받은 돈 고치기" : "실제로 받은 이자 적기"}
+                  </button>
+                </section>
+              );
+            })}
+
+            <BaseRate base={base} saved={s?.base_rate_pct != null} />
           </div>
         </div>
       )}
+
+      <Sheet open={!!fixing} onClose={() => setFixing(null)} label="끝난 상품">
+        {fixing && <ClosedForm key={fixing.id} acc={fixing} base={base} onDone={() => setFixing(null)} />}
+      </Sheet>
     </main>
+  );
+}
+
+/** 끝난 상품의 받은 돈·이자 고치기. 끝낸 상품은 자산 목록에서 빠지므로 여기서 고친다 */
+function ClosedForm({ acc, base, onDone }: { acc: AccountsData["accounts"][number]; base: number; onDone: () => void }) {
+  const [on, setOn] = useState(acc.closed_on ?? dateKey(new Date()));
+  const [got, setGot] = useState(acc.closed_amount ?? 0);
+  const [interest, setInterest] = useState(acc.closed_interest ?? 0);
+  const { run, busy } = useBusy();
+  const toast = useToast();
+
+  const res = got > 0 && interest > 0
+    ? productResult({ ...acc, closed_on: on, closed_amount: got, closed_principal: got - interest, closed_interest: interest }, base)
+    : null;
+
+  async function save() {
+    if (!got) { toast("받은 돈을 적어 주세요"); return; }
+    if (interest >= got) { toast("이자가 받은 돈보다 많아요"); return; }
+    const ok = await run(() => saveAccount({
+      id: acc.id, group_id: acc.group_id, name: acc.name,
+      closed_on: on, closed_amount: got, closed_interest: interest, closed_principal: got - interest,
+    }));
+    if (ok) { toast("저장했어요"); onDone(); }
+  }
+
+  return (
+    <div>
+      <p className="mid">{acc.name}</p>
+      <label className="lbl" htmlFor="cl-on">끝난 날</label>
+      <input id="cl-on" className="input" type="date" value={on} onChange={(e) => setOn(e.target.value)} />
+      <label className="lbl" htmlFor="cl-got">실제로 받은 돈</label>
+      <input id="cl-got" className="input num" inputMode="numeric" value={got ? won(got) : ""} placeholder="0"
+        onChange={(e) => setGot(Math.min(onlyDigits(e.target.value), 99_999_999_999))} />
+      <label className="lbl" htmlFor="cl-int">그중 실제로 받은 이자</label>
+      <input id="cl-int" className="input num" inputMode="numeric" value={interest ? won(interest) : ""} placeholder="0" autoFocus
+        onChange={(e) => setInterest(Math.min(onlyDigits(e.target.value), 99_999_999_999))} />
+      <p className="cap-s" style={{ marginTop: 8, lineHeight: 1.55 }}>
+        세금을 뗀 뒤 손에 들어온 이자예요. 나머지 {won(Math.max(0, got - interest))}원을 넣은 원금으로 봐요.
+      </p>
+
+      {res && (
+        <div className="preview num">
+          <div className="plan-row"><span className="k">실제 이율</span><span className="v"><b>{rate(res.realRate)}</b></span></div>
+          {res.statedRate > 0 && (
+            <div className="plan-row"><span className="k">적어 둔 이율</span>
+              <span className="v">{rate(res.statedRate)}{res.statedNet < res.statedRate - 0.005 ? ` (세금 떼면 ${rate(res.statedNet)})` : ""}</span>
+            </div>
+          )}
+          <div className="plan-row"><span className="k">기준금리 {base}%였다면</span><span className="v">+{won(res.baseInterest)}원</span></div>
+          <div className="plan-row hi"><span className="k">{res.gain >= 0 ? "그보다 더 번 돈" : "그보다 덜 번 돈"}</span>
+            <span className={`v ${res.gain >= 0 ? "inc" : "danger"}`}>{res.gain >= 0 ? "+" : "-"}{won(Math.abs(res.gain))}원</span>
+          </div>
+        </div>
+      )}
+
+      <button type="button" className="btn primary" style={{ marginTop: 18 }} onClick={save} disabled={busy}>저장하기</button>
+    </div>
+  );
+}
+
+/** 견줄 기준금리. 한국은행이 바꾸면 여기서 고친다 */
+function BaseRate({ base, saved }: { base: number; saved: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [v, setV] = useState(String(base));
+  const { run, busy } = useBusy();
+  const toast = useToast();
+
+  async function save() {
+    const n = Number(v);
+    if (!Number.isFinite(n) || n <= 0 || n > 30) { toast("기준금리를 다시 적어 주세요"); return; }
+    const ok = await run(() => saveSettings({ base_rate_pct: n }));
+    if (ok) { setOpen(false); toast(`기준금리를 ${n}%로 맞췄어요`); }
+  }
+
+  return (
+    <section className="card" style={{ marginTop: 16 }}>
+      {!open ? (
+        <>
+          <div className="row" style={{ padding: 0 }}>
+            <span className="main">
+              <span className="t">견주는 기준금리</span>
+              <span className="s" style={{ whiteSpace: "normal" }}>같은 돈을 이 금리 예금에 그냥 뒀다면 얼마였을지 견줘요</span>
+            </span>
+            <span className="amt num">{base}%</span>
+          </div>
+          <button type="button" className="btn m soft" style={{ marginTop: 12 }} onClick={() => setOpen(true)} disabled={!saved}>
+            기준금리 고치기
+          </button>
+        </>
+      ) : (
+        <>
+          <label className="lbl" htmlFor="base-rate">기준금리</label>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <input id="base-rate" className="input num" inputMode="decimal" style={{ flex: 1 }} value={v} autoFocus
+              onChange={(e) => setV(e.target.value.replace(/[^\d.]/g, "").slice(0, 5))} />
+            <span style={{ fontWeight: 600 }}>%</span>
+          </div>
+          <div className="duo-btn" style={{ marginTop: 12 }}>
+            <button type="button" className="btn l soft" onClick={() => { setV(String(base)); setOpen(false); }}>그만두기</button>
+            <button type="button" className="btn l primary" onClick={save} disabled={busy}>맞추기</button>
+          </div>
+        </>
+      )}
+      <p className="cap-s" style={{ marginTop: 12, lineHeight: 1.6 }}>
+        이자는 단리로 계산해요. 은행 계산과 몇 원 다를 수 있어요.<br />
+        견주는 쪽은 일반과세 15.4%를 뗀 금액이에요.
+      </p>
+    </section>
   );
 }

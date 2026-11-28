@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { saveAccount, saveGroup, useAccounts, type AccountsData } from "@/lib/data";
+import { saveAccount, saveGroup, useAccounts, useHoldings, useSettings, type AccountsData } from "@/lib/data";
 import { dateKey, josa, onlyDigits, won } from "@/lib/format";
-import { PRODUCT_LABEL, PRODUCT_TYPES, TAX_NORMAL, maturityLabel, productPlan } from "@/lib/product";
+import { BASE_RATE_DEFAULT, PRODUCT_LABEL, PRODUCT_TYPES, TAX_NORMAL, maturityLabel, productPlan, productResult } from "@/lib/product";
+import { USD_KRW_DEFAULT, holdingStat } from "@/lib/stock";
 import type { AssetGroup, ProductType } from "@/lib/types";
 import { Icon, IconTile, PICKABLE_COLORS, PICKABLE_ICONS } from "../Icon";
 import { Seg, Sheet, Skeleton, Switch, useBusy, useToast } from "../ui";
@@ -19,6 +20,8 @@ export const isLive = (a: Acc) => !a.hidden && !a.closed_on;
 
 export function Assets() {
   const { data } = useAccounts();
+  const { data: holdings } = useHoldings();
+  const { data: settings } = useSettings();
   const [editing, setEditing] = useState<Editing>(null);
 
   if (!data) return <main className="page"><div className="topbar"><h1>자산</h1></div><Skeleton h={180} /><Skeleton h={240} /></main>;
@@ -33,6 +36,13 @@ export function Assets() {
   const shares = assetGroups.map((g) => ({ g, v: sumOf(g) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
   const positive = shares.reduce((s, x) => s + x.v, 0) || 1;
   const hasProducts = data.groups.some((g) => g.is_product);
+  const hasStocks = data.groups.some((g) => g.is_stock);
+  const usdRate = Number(settings?.usd_krw ?? USD_KRW_DEFAULT);
+  /** 그 그룹에 적어 둔 종목 개수와 평가금액. 계좌 잔액과는 따로 센다 */
+  const stocksOf = (g: AssetGroup) => {
+    const mine = (holdings ?? []).filter((h) => !h.hidden && h.group_id === g.id);
+    return { n: mine.length, value: mine.reduce((t, h) => t + holdingStat(h, 0, usdRate).value, 0) };
+  };
 
   return (
     <main className="page wide">
@@ -68,7 +78,18 @@ export function Assets() {
           <IconTile name="receipt" color="#c2703d" small />
           <span style={{ flex: 1 }}>
             <span style={{ display: "block", fontSize: 15, fontWeight: 600 }}>상품 기록</span>
-            <span style={{ display: "block", fontSize: 13, color: "var(--ink2)", marginTop: 2 }}>예금·적금·채권을 얼마나 넣었고 만기에 얼마 받는지</span>
+            <span style={{ display: "block", fontSize: 13, color: "var(--ink2)", marginTop: 2 }}>만기에 얼마 받고, 기준금리보다 얼마 더 벌었는지</span>
+          </span>
+          <Icon name="chevron-right" className="chev" />
+        </Link>
+      )}
+
+      {hasStocks && (
+        <Link href="/assets/stocks" className="notice">
+          <IconTile name="trending-up" color="#3f6b8a" small />
+          <span style={{ flex: 1 }}>
+            <span style={{ display: "block", fontSize: 15, fontWeight: 600 }}>주식 기록</span>
+            <span style={{ display: "block", fontSize: 13, color: "var(--ink2)", marginTop: 2 }}>종목별로 몇 주 있고, 배당까지 더해 얼마 벌었는지</span>
           </span>
           <Icon name="chevron-right" className="chev" />
         </Link>
@@ -113,11 +134,26 @@ export function Assets() {
                   <span className="t" style={{ display: "block" }}>{g.name}</span>
                   <span className="s" style={{ display: "block" }}>
                     {debt ? "빚 · " : g.is_product ? "상품 " : ""}{all.filter(isLive).length}개
+                    {g.is_stock && ` · 종목 ${stocksOf(g).n}개`}
                   </span>
                 </span>
                 <span className={`amt num${debt && sum > 0 ? " danger" : ""}`}>{won(sum)}원</span>
               </button>
               {live.map(row)}
+              {g.is_stock && (() => {
+                const st = stocksOf(g);
+                return (
+                  <Link href="/assets/stocks" className="ag-item">
+                    <span className="main">
+                      <span className="t" style={{ display: "block" }}>{st.n > 0 ? `종목 ${st.n}개` : "종목 적기"}</span>
+                      <span className="s" style={{ display: "block" }}>
+                        {st.n > 0 ? `평가 ${won(st.value)}원 · 계좌 잔액과 따로예요` : "몇 주 있는지 적으면 수익률을 내 드려요"}
+                      </span>
+                    </span>
+                    <Icon name="chevron-right" className="chev" />
+                  </Link>
+                );
+              })()}
               {idle.length > 0 && (
                 <>
                   <p className="ag-sub">안 쓰는 것 {idle.length}개</p>
@@ -170,6 +206,9 @@ function AccountForm({ groups, groupId, acc, onDone }: { groups: AssetGroup[]; g
   const [closing, setClosing] = useState(false);
   const [closedOn, setClosedOn] = useState(acc?.closed_on ?? dateKey(new Date()));
   const [closedAmount, setClosedAmount] = useState(acc?.closed_amount ?? 0);
+  const [closedInterest, setClosedInterest] = useState(acc?.closed_interest ?? 0);
+  const { data: settings } = useSettings();
+  const baseRate = Number(settings?.base_rate_pct ?? BASE_RATE_DEFAULT);
 
   const { run, busy } = useBusy();
   const toast = useToast();
@@ -201,10 +240,24 @@ function AccountForm({ groups, groupId, acc, onDone }: { groups: AssetGroup[]; g
     if (ok) { toast(acc ? "저장했어요" : `${josa(name.trim(), "을", "를")} 추가했어요`); onDone(); }
   }
 
+  // 끝낼 때 적은 값으로 실제 이율과 기준금리와의 차이를 미리 보여 준다
+  const result = closedAmount > 0 && closedInterest > 0
+    ? productResult(
+        {
+          product_type: ptype, rate_pct: Number(rate) || null, started_on: startedOn, maturity_on: maturityOn || null,
+          monthly_amount: ptype === "saving" ? monthly || null : null, tax_pct: taxFree ? 0 : TAX_NORMAL,
+          closed_on: closedOn, closed_amount: closedAmount, closed_principal: closedAmount - closedInterest, closed_interest: closedInterest,
+        },
+        baseRate,
+      )
+    : null;
+
   async function finish() {
-    if (!closedAmount) { toast("받은 금액을 적어 주세요"); return; }
+    if (!closedAmount) { toast("받은 돈을 적어 주세요"); return; }
+    if (closedInterest >= closedAmount) { toast("이자가 받은 돈보다 많아요"); return; }
     const ok = await run(() => saveAccount({
-      id: acc!.id, group_id: gid, name: name.trim(), closed_on: closedOn, closed_amount: closedAmount, hidden: true,
+      id: acc!.id, group_id: gid, name: name.trim(), closed_on: closedOn, closed_amount: closedAmount,
+      closed_interest: closedInterest, closed_principal: closedAmount - closedInterest, hidden: true,
     }));
     if (ok) { toast("상품 기록에 남겼어요"); onDone(); }
   }
@@ -312,7 +365,12 @@ function AccountForm({ groups, groupId, acc, onDone }: { groups: AssetGroup[]; g
       {acc && product && (
         <div style={{ marginTop: 14 }}>
           {!closing ? (
-            <button type="button" className="btn l soft" onClick={() => { setClosing(true); setClosedAmount(plan ? Math.round(plan.net) : amount); }}>
+            <button type="button" className="btn l soft"
+              onClick={() => {
+                setClosing(true);
+                setClosedAmount(acc.closed_amount ?? (plan ? Math.round(plan.net) : amount));
+                setClosedInterest(acc.closed_interest ?? (plan ? Math.round(plan.interest - plan.tax) : 0));
+              }}>
               만기·해지로 끝내기
             </button>
           ) : (
@@ -324,6 +382,31 @@ function AccountForm({ groups, groupId, acc, onDone }: { groups: AssetGroup[]; g
               <input id="acc-closed-amt" className="input num" inputMode="numeric" value={closedAmount ? won(closedAmount) : ""} placeholder="0"
                 style={{ background: "var(--surface)" }}
                 onChange={(e) => setClosedAmount(Math.min(onlyDigits(e.target.value), 99_999_999_999))} />
+              <label className="lbl" htmlFor="acc-closed-int">그중 실제로 받은 이자</label>
+              <input id="acc-closed-int" className="input num" inputMode="numeric" value={closedInterest ? won(closedInterest) : ""} placeholder="0"
+                style={{ background: "var(--surface)" }}
+                onChange={(e) => setClosedInterest(Math.min(onlyDigits(e.target.value), 99_999_999_999))} />
+              <p className="cap-s" style={{ marginTop: 8, lineHeight: 1.55 }}>
+                세금을 뗀 뒤 손에 들어온 이자예요. 나머지 {won(Math.max(0, closedAmount - closedInterest))}원을 넣은 원금으로 봐요.
+              </p>
+
+              {result && (
+                <div className="preview num" style={{ background: "var(--surface)" }}>
+                  <div className="plan-row"><span className="k">실제 이율</span><span className="v"><b>연 {result.realRate.toFixed(2)}%</b></span></div>
+                  {result.statedRate > 0 && (
+                    <div className="plan-row"><span className="k">적어 둔 이율</span>
+                      <span className="v">연 {result.statedRate}%
+                        {result.statedNet < result.statedRate - 0.005 ? ` (세금 떼면 연 ${result.statedNet.toFixed(2)}%)` : ""}
+                      </span>
+                    </div>
+                  )}
+                  <div className="plan-row"><span className="k">기준금리 {baseRate}%였다면</span><span className="v">+{won(result.baseInterest)}원</span></div>
+                  <div className="plan-row hi"><span className="k">{result.gain >= 0 ? "그보다 더 번 돈" : "그보다 덜 번 돈"}</span>
+                    <span className={`v ${result.gain >= 0 ? "inc" : "danger"}`}>{result.gain >= 0 ? "+" : "-"}{won(Math.abs(result.gain))}원</span>
+                  </div>
+                </div>
+              )}
+
               <p className="cap-s" style={{ marginTop: 10, lineHeight: 1.55 }}>
                 받은 돈을 통장으로 옮긴 이체를 먼저 기록한 뒤 눌러 주세요. 이 상품은 목록에서 빠지고 상품 기록에 남아요.
               </p>
@@ -342,7 +425,7 @@ function AccountForm({ groups, groupId, acc, onDone }: { groups: AssetGroup[]; g
 function GroupForm({ group, count, onDone }: { group?: AssetGroup; count: number; onDone: () => void }) {
   const [name, setName] = useState(group?.name ?? "");
   const [kind, setKind] = useState<"asset" | "debt">(group?.kind ?? "asset");
-  const [isProduct, setIsProduct] = useState(group?.is_product ?? false);
+  const [mode, setMode] = useState<"plain" | "product" | "stock">(group?.is_stock ? "stock" : group?.is_product ? "product" : "plain");
   const [icon, setIcon] = useState(group?.icon ?? "wallet");
   const [color, setColor] = useState(group?.color ?? PICKABLE_COLORS[1]);
   const { run, busy } = useBusy();
@@ -351,7 +434,9 @@ function GroupForm({ group, count, onDone }: { group?: AssetGroup; count: number
   async function save() {
     if (!name.trim()) { toast("이름을 적어 주세요"); return; }
     const ok = await run(() => saveGroup({
-      id: group?.id, name: name.trim(), kind, is_product: kind === "asset" && isProduct, icon, color,
+      id: group?.id, name: name.trim(), kind, icon, color,
+      is_product: kind === "asset" && mode === "product",
+      is_stock: kind === "asset" && mode === "stock",
       ...(group ? {} : { sort: count + 1 }),
     }));
     if (ok) { toast(group ? "저장했어요" : `${name.trim()} 그룹을 만들었어요`); onDone(); }
@@ -368,13 +453,15 @@ function GroupForm({ group, count, onDone }: { group?: AssetGroup; count: number
       <label className="lbl" htmlFor="grp-name">이름</label>
       <input id="grp-name" className="input" value={name} maxLength={12} onChange={(e) => setName(e.target.value)} placeholder={kind === "asset" ? "예: 연금" : "예: 대출"} autoFocus={!group} />
       {kind === "asset" && (
-        <div className="row" style={{ paddingTop: 16 }}>
-          <span className="main">
-            <span className="t" style={{ fontSize: 15 }}>상품으로 기록해요</span>
-            <span className="s" style={{ whiteSpace: "normal" }}>예금·적금·채권처럼 이율과 만기를 적고, 만기에 받을 돈을 계산해요</span>
-          </span>
-          <Switch on={isProduct} onChange={setIsProduct} label="상품으로 기록" />
-        </div>
+        <>
+          <p className="lbl">어떻게 기록할까요?</p>
+          <Seg value={mode} onChange={setMode} options={[["plain", "금액만"], ["product", "상품"], ["stock", "종목"]]} />
+          <p className="cap-s" style={{ marginTop: 8, lineHeight: 1.6 }}>
+            {mode === "plain" ? "통장, 현금처럼 들어 있는 돈만 적어요."
+              : mode === "product" ? "예금·적금·채권처럼 이율과 만기를 적고, 만기에 받을 돈과 실제 이율을 계산해요."
+              : "주식·ETF처럼 종목별로 몇 주 있는지 적고, 배당까지 더해 수익률을 계산해요."}
+          </p>
+        </>
       )}
       <p className="lbl">아이콘</p>
       <div className="icon-pick">

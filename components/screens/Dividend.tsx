@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { saveDividendGoal, useAccounts, useCategories, useDividendGoal, useDividendTx, useMonthTx } from "@/lib/data";
+import { dividendCats } from "@/lib/dividend";
 import { addMonths, hhmm, josa, monthKey, onlyDigits, parseMonth, won } from "@/lib/format";
 import type { Category, DividendGoal } from "@/lib/types";
 import { Icon, IconTile } from "../Icon";
@@ -10,15 +11,6 @@ import { Bar, Seg, Sheet, Skeleton, useBusy, useToast } from "../ui";
 
 const RING = 2 * Math.PI * 17;
 const DEFAULTS = { target_monthly: 200000, yield_pct: 4, months: 48 };
-
-/** 배당 카테고리(큰 카테고리와 그 세부)를 찾는다. 목표에서 고른 게 없으면 이름이 "배당금"인 수입 카테고리. */
-function dividendCats(cats: Category[] | undefined, goal: DividendGoal | null | undefined) {
-  const list = cats ?? [];
-  const top = (goal?.category_id && list.find((c) => c.id === goal.category_id && !c.parent_id))
-    ?? list.find((c) => c.kind === "income" && !c.parent_id && c.name === "배당금");
-  if (!top) return { top: null, ids: [] as string[] };
-  return { top, ids: [top.id, ...list.filter((c) => c.parent_id === top.id).map((c) => c.id)] };
-}
 
 export function Dividend() {
   const now = new Date();
