@@ -42,7 +42,7 @@ export function NotifySettings() {
           <IconTile name="moon-star" color="#1e3a64" small />
           <span className="main">
             <span className="t">매일 밤 기록 알림</span>
-            <span className="s">오늘 기록이 있어도 보내요</span>
+            <span className="s">오늘 아무것도 안 적었을 때만 보내요</span>
           </span>
           <Switch on={!!s?.nightly_reminder} label="매일 밤 기록 알림" onChange={(v) => save({ nightly_reminder: v })} />
         </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useAccounts, useCategories } from "@/lib/data";
+import { byId, useAccounts, useCategories } from "@/lib/data";
 import { dateKey, dayLabel, hhmm, won } from "@/lib/format";
 import type { Category, Tx } from "@/lib/types";
 import { IconTile } from "./Icon";
@@ -9,8 +9,10 @@ import { useOpenTx } from "./TxSheet";
 export function useTxLabels() {
   const { data: cats } = useCategories();
   const { data: acc } = useAccounts();
-  const catById = new Map((cats ?? []).map((c) => [c.id, c]));
-  const accName = (id: string | null) => (id ? acc?.accounts.find((a) => a.id === id)?.name ?? "" : "");
+  // 맵은 데이터가 바뀔 때만 다시 만든다. 기록 줄이 수백 개여도 한 번이면 된다
+  const catById = byId(cats);
+  const accById = byId(acc?.accounts);
+  const accName = (id: string | null) => (id ? accById.get(id)?.name ?? "" : "");
   return {
     cats,
     describe(tx: Tx) {

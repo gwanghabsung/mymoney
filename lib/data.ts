@@ -7,7 +7,9 @@ import { sb } from "./supabase";
 import { holdingStat } from "./stock";
 import { addMonths, monthStart } from "./format";
 import type { RecurringRule } from "./recurring";
-import type { Account, AssetGroup, Budget, Category, DividendGoal, Holding, Report, Total, Trade, Tx, TxInput } from "./types";
+import type {
+  Account, AssetGroup, Budget, CatKind, Category, DividendGoal, Holding, Report, Total, Trade, Tx, TxInput,
+} from "./types";
 
 // ───────── 읽기 ─────────
 
@@ -86,8 +88,10 @@ export function useHoldings() {
 /** 매매 기록 전체. 개수가 적어 한 번에 받아 화면에서 종목별로 가른다 */
 export function useTrades() {
   return useData(["trades"], () =>
-    must<Trade[]>(sb().from("trades").select("*").order("traded_on", { ascending: false }).order("created_at", { ascending: false }))
-      .then((rows) => rows.map((r) => ({ ...r, shares: Number(r.shares), price: Number(r.price), fee: Number(r.fee ?? 0) }))),
+    allRows<Trade>((a, b) =>
+      sb().from("trades").select("*")
+        .order("traded_on", { ascending: false }).order("created_at", { ascending: false }).range(a, b),
+    ).then((rows) => rows.map((r) => ({ ...r, shares: Number(r.shares), price: Number(r.price), fee: Number(r.fee ?? 0) }))),
   );
 }
 
@@ -126,12 +130,39 @@ export function useBudgets(month: string) {
   );
 }
 
-/** [from, to) 달 범위의 달별·카테고리별 합계 */
+/** [from, to) 달 범위의 달별·카테고리별 합계. 줄이 1000개를 넘어도 나눠서 모두 받는다 */
 export function useTotals(fromMonth: string, toMonthExclusive: string) {
   return useData(["totals", fromMonth, toMonthExclusive], () =>
-    must<Total[]>(
-      sb().rpc("category_month_totals", { p_from: `${fromMonth}-01`, p_to: `${toMonthExclusive}-01` }),
+    allRows<Total>((a, b) =>
+      sb().rpc("category_month_totals", { p_from: `${fromMonth}-01`, p_to: `${toMonthExclusive}-01` }).range(a, b),
     ).then((rows) => rows.map((r) => ({ ...r, total: Number(r.total) }))),
+  );
+}
+
+/** 날짜 범위 하나를 통째로 더한 카테고리별 합계. 달로 나누지 않아 몇 해치를 봐도 줄이 적다 */
+export type RangeTotal = Omit<Total, "month">;
+export function useRangeTotals(from: string | null, to: string | null) {
+  return useData(from && to ? ["range-totals", from, to] : null, () =>
+    allRows<RangeTotal>((a, b) =>
+      sb().rpc("category_range_totals", { p_from: from, p_to: to }).range(a, b),
+    ).then((rows) => rows.map((r) => ({ ...r, total: Number(r.total) }))),
+  );
+}
+
+export type MonthTotal = { month: string; kind: CatKind; total: number; cnt: number };
+/** 기간 안의 달마다 수입·지출만. 카테고리로 나누지 않아 한 해에 24줄 */
+export function useMonthTotals(from: string | null, to: string | null) {
+  return useData(from && to ? ["month-totals", from, to] : null, () =>
+    allRows<MonthTotal>((a, b) => sb().rpc("month_totals", { p_from: from, p_to: to }).range(a, b))
+      .then((rows) => rows.map((r) => ({ ...r, total: Number(r.total) }))),
+  );
+}
+
+export type TxSpan = { first_on: string | null; last_on: string | null; cnt: number };
+/** 기록이 언제부터 언제까지 있는지 */
+export function useTxSpan() {
+  return useData(["tx-span"], () =>
+    must<TxSpan[]>(sb().rpc("tx_span")).then((rows) => rows?.[0] ?? { first_on: null, last_on: null, cnt: 0 }),
   );
 }
 
@@ -319,7 +350,8 @@ export function useInboxCount() {
 // ───────── 쓰기 ─────────
 
 const refreshMoney = () =>
-  mutate((key) => Array.isArray(key) && ["tx", "totals", "accounts", "div-tx"].includes(key[0] as string));
+  mutate((key) => Array.isArray(key)
+    && ["tx", "totals", "range-totals", "month-totals", "tx-span", "accounts", "div-tx"].includes(key[0] as string));
 
 export async function saveTx(input: TxInput) {
   const { id, ...row } = input;
@@ -461,9 +493,23 @@ export const monthlySavingOf = (data: AccountsData | undefined) =>
     .reduce((s, a) => s + Number(a.monthly_amount ?? 0), 0);
 
 
+/**
+ * 같은 배열로 또 물어보면 만들어 둔 맵을 그대로 준다.
+ * SWR 은 데이터가 안 바뀌면 같은 배열을 주므로, 줄마다 맵을 새로 만들지 않게 된다.
+ */
+const mapCache = new WeakMap<object, Map<string, unknown>>();
+export function byId<T extends { id: string }>(list: T[] | undefined): Map<string, T> {
+  if (!list) return new Map();
+  const hit = mapCache.get(list);
+  if (hit) return hit as Map<string, T>;
+  const made = new Map(list.map((x) => [x.id, x]));
+  mapCache.set(list, made as Map<string, unknown>);
+  return made;
+}
+
 /** 세부 카테고리 id -> 큰 카테고리 id */
 export function topOf(cats: Category[] | undefined, id: string | null) {
-  if (!cats || !id) return null;
-  const c = cats.find((x) => x.id === id);
-  return c ? (c.parent_id ?? c.id) : null;
+  if (!id) return null;
+  const c = byId(cats).get(id);
+  return c ? c.parent_id ?? c.id : null;
 }

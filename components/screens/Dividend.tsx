@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useState } from "react";
 import {
-  saveDividendGoal, useSettings, useAccounts, useCategories, useDividendGoal, useDividendTx, useHoldings, useMonthTx, useTrades,
+  byId, saveDividendGoal, useSettings, useAccounts, useCategories, useDividendGoal, useDividendTx, useHoldings,
+  useMonthTx, useTrades,
 } from "@/lib/data";
 import { dividendCats } from "@/lib/dividend";
 import { USD_KRW_DEFAULT, freqLabel, holdingStat, matchesHolding, plannedYear, plannedYieldPct } from "@/lib/stock";
@@ -14,6 +15,10 @@ import { useOpenTx } from "../TxSheet";
 import { Bar, Seg, Sheet, Skeleton, useBusy, useToast } from "../ui";
 
 const RING = 2 * Math.PI * 17;
+const dayText = (iso: string) => {
+  const d = new Date(iso);
+  return `${d.getMonth() + 1}월 ${d.getDate()}일`;
+};
 const DEFAULTS = { target_monthly: 200000, yield_pct: 4, months: 48 };
 
 export function Dividend() {
@@ -41,19 +46,44 @@ export function Dividend() {
   const groupIds = goal?.principal_group_ids ?? [];
   const principalAccounts = acc.accounts.filter((a) => !a.hidden && groupIds.includes(a.group_id));
 
-  const inMonth = (iso: string, m: string) => monthKey(new Date(iso)) === m;
   const rows = divTx ?? [];
 
-  // 배당주로 표시했거나, 배당 기록이 실제로 붙은 종목마다 받은 배당을 모은다
-  const perHolding = (holdings ?? []).filter((h) => !h.hidden).map((h) => {
-    const matched = rows.filter((r) => matchesHolding(h, r));
-    const got = matched.reduce((t, r) => t + r.amount, 0);
-    const last12 = matched
-      .filter((r) => months12.some((m) => inMonth(r.occurred_at, m)))
-      .reduce((t, r) => t + r.amount, 0);
-    return { h, matched, got, last12, value: holdingStat(h, 0, usdRate).value, plan: plannedYear(h, usdRate) };
+  // 기록을 한 번만 훑으면서 달별 합계와 "이 기록은 어느 종목 것인지"를 같이 만든다
+  const live = (holdings ?? []).filter((h) => !h.hidden);
+  const matchedBy = new Map<string, typeof rows>();
+  const ownerOf = new Map<string, Holding>();
+  const perMonth = new Map<string, number>();
+  const thisYearNum = now.getFullYear();
+  let allTime = 0;
+  let thisYear = 0;
+  let thisMonthGot = 0;
+  for (const r of rows) {
+    const d = new Date(r.occurred_at);
+    const m = monthKey(d);
+    allTime += r.amount;
+    if (d.getFullYear() === thisYearNum) thisYear += r.amount;
+    if (m === thisMonth) thisMonthGot += r.amount;
+    perMonth.set(m, (perMonth.get(m) ?? 0) + r.amount);
+    const h = live.find((x) => matchesHolding(x, r));
+    if (!h) continue;
+    ownerOf.set(r.id, h);
+    const got = matchedBy.get(h.id);
+    if (got) got.push(r); else matchedBy.set(h.id, [r]);
+  }
+
+  const last12Set = new Set(months12);
+  const perHolding = live.map((h) => {
+    const matched = matchedBy.get(h.id) ?? [];
+    return {
+      h,
+      matched,
+      got: matched.reduce((t, r) => t + r.amount, 0),
+      last12: matched.reduce((t, r) => t + (last12Set.has(monthKey(new Date(r.occurred_at))) ? r.amount : 0), 0),
+      value: holdingStat(h, 0, usdRate).value,
+      plan: plannedYear(h, usdRate),
+    };
   }).filter((x) => x.h.is_dividend || x.matched.length > 0);
-  const matchedIds = new Set(perHolding.flatMap((x) => x.matched.map((r) => r.id)));
+  const matchedIds = new Set(ownerOf.keys());
 
   // 원금 = 배당주 종목의 평가금액, 또는 고른 자산 그룹의 잔액 + 그 그룹의 종목
   const principalStocks = (holdings ?? []).filter((h) => !h.hidden && h.group_id && groupIds.includes(h.group_id));
@@ -61,12 +91,7 @@ export function Dividend() {
     ? perHolding.reduce((s, x) => s + x.value, 0)
     : principalAccounts.reduce((s, a) => s + a.balance, 0)
       + principalStocks.reduce((s, h) => s + holdingStat(h, 0, usdRate).value, 0);
-  const sum = (f: (iso: string) => boolean) => rows.filter((r) => f(r.occurred_at)).reduce((s, r) => s + r.amount, 0);
-  const allTime = rows.reduce((s, r) => s + r.amount, 0);
-  const thisYear = sum((iso) => new Date(iso).getFullYear() === now.getFullYear());
-  const thisMonthGot = sum((iso) => inMonth(iso, thisMonth));
-
-  const monthly = months12.map((m) => ({ m, v: sum((iso) => inMonth(iso, m)) }));
+  const monthly = months12.map((m) => ({ m, v: perMonth.get(m) ?? 0 }));
   const last12 = monthly.reduce((s, x) => s + x.v, 0);
 
   // 종목에 적어 둔 배당 주기·1주당 금액으로 낸 1년치
@@ -91,7 +116,7 @@ export function Dividend() {
 
   // 이번 달 산 금액: 종목으로 보면 매수 기록, 그룹으로 보면 그 계좌로 넣은 이체
   const principalIds = new Set(principalAccounts.map((a) => a.id));
-  const rateOf = (id: string) => ((holdings ?? []).find((h) => h.id === id)?.currency === "USD" ? usdRate : 1);
+  const rateOf = (id: string) => (byId(holdings).get(id)?.currency === "USD" ? usdRate : 1);
   const bought = byHoldings
     ? (trades ?? [])
       .filter((t) => t.kind === "buy" && monthKey(new Date(`${t.traded_on}T00:00:00`)) === thisMonth)
@@ -106,7 +131,7 @@ export function Dividend() {
   const accName = (id: string | null) => (id ? acc.accounts.find((a) => a.id === id)?.name ?? "" : "");
   const needsSetup = !divCat || (byHoldings ? perHolding.length === 0 : groupIds.length === 0);
   const unmatched = rows.filter((r) => !matchedIds.has(r.id)).reduce((t, r) => t + r.amount, 0);
-  const holdingOf = (id: string) => perHolding.find((x) => x.matched.some((r) => r.id === id))?.h ?? null;
+  const holdingOf = (id: string) => ownerOf.get(id) ?? null;
 
   return (
     <main className="page wide">
@@ -259,7 +284,7 @@ export function Dividend() {
                 <IconTile name={divCat?.icon ?? "coins"} color={divCat?.color ?? "#9a6a12"} />
                 <span className="main">
                   <span className="t">{r.memo || divCat?.name || "배당금"}</span>
-                  <span className="s">{new Date(r.occurred_at).getMonth() + 1}월 {new Date(r.occurred_at).getDate()}일 · {holdingOf(r.id)?.name || accName(r.account_id) || hhmm(new Date(r.occurred_at))}</span>
+                  <span className="s">{dayText(r.occurred_at)} · {holdingOf(r.id)?.name || accName(r.account_id) || hhmm(new Date(r.occurred_at))}</span>
                 </span>
                 <span className="amt num inc">+{won(r.amount)}원</span>
               </div>

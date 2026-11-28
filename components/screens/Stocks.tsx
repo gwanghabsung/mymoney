@@ -58,13 +58,28 @@ export function Stocks() {
   const rows = divTx ?? [];
   const allTrades = trades ?? [];
 
+  // 매매와 배당 기록을 종목별로 한 번만 묶는다 (종목마다 전체를 훑지 않게)
+  const tradesBy = new Map<string, typeof allTrades>();
+  for (const t of allTrades) {
+    const got = tradesBy.get(t.holding_id);
+    if (got) got.push(t); else tradesBy.set(t.holding_id, [t]);
+  }
+  const divBy = new Map<string, typeof rows>();
+  for (const r of rows) {
+    const h = mine.find((x) => matchesHolding(x, r));
+    if (!h) continue;
+    const got = divBy.get(h.id);
+    if (got) got.push(r); else divBy.set(h.id, [r]);
+  }
+
   const items = mine.map((h) => {
-    const matched = rows.filter((r) => matchesHolding(h, r));
+    const matched = divBy.get(h.id) ?? [];
     return {
       h,
       matched,
+      plan: plannedYear(h, usd),
       stat: holdingStat(h, matched.reduce((t, r) => t + r.amount, 0), usd),
-      tr: tradeStat(allTrades.filter((t) => t.holding_id === h.id)),
+      tr: tradeStat(tradesBy.get(h.id) ?? []),
     };
   });
 
@@ -191,7 +206,7 @@ export function Stocks() {
                 </button>
               ))}
             </div>
-            {sorted.map(({ h, stat, tr }) => {
+            {sorted.map(({ h, stat, tr, plan }) => {
               const g = acc.groups.find((x) => x.id === h.group_id);
               return (
                 <button key={h.id} type="button" className="hold-row" onClick={() => setEditing({ id: h.id })}>
@@ -223,8 +238,8 @@ export function Stocks() {
                     <span className="h-v num">
                       {stat.dividend > 0
                         ? <><b className="gold">+{won(stat.dividend)}원</b><small>{pctLabel(stat.dividendPct)}</small></>
-                        : plannedYear(h, usd) > 0
-                          ? <><b className="faint">—</b><small>예상 월 {won(plannedYear(h, usd) / 12)}원</small></>
+                        : plan > 0
+                          ? <><b className="faint">—</b><small>예상 월 {won(plan / 12)}원</small></>
                           : <><b className="faint">—</b>{h.is_dividend && <small>아직 없어요</small>}</>}
                     </span>
                   </span>

@@ -25,9 +25,16 @@ export function Categories() {
     .sort((a, b) => Number(a.hidden) - Number(b.hidden) || a.sort - b.sort || a.name.localeCompare(b.name));
   const movable = tops.filter((c) => !c.hidden).length;
 
-  const subsOf = (c: Category) => (cats ?? []).filter((s) => s.parent_id === c.id && !s.hidden);
-  const lineOf = (c: Category) =>
-    [c.is_fixed && "고정비", subsOf(c).length && `세부 ${subsOf(c).length}개`, c.hidden && "숨김"].filter(Boolean).join(" · ");
+  // 세부 개수를 한 번만 세어 둔다 (줄마다 전체를 다시 훑지 않게)
+  const subCount = new Map<string, number>();
+  for (const c of cats ?? []) {
+    if (!c.parent_id || c.hidden) continue;
+    subCount.set(c.parent_id, (subCount.get(c.parent_id) ?? 0) + 1);
+  }
+  const lineOf = (c: Category) => {
+    const n = subCount.get(c.id) ?? 0;
+    return [c.is_fixed && "고정비", n > 0 && `세부 ${n}개`, c.hidden && "숨김"].filter(Boolean).join(" · ");
+  };
 
   return (
     <main className="page">
@@ -45,20 +52,26 @@ export function Categories() {
             items={tops.map((c) => ({ ...c, fixed: c.hidden }))}
             onDone={(ids) => { reorderCategories(ids).catch(() => toast("순서를 저장하지 못했어요")); }}
           >
-            {(c) => (
-              <div className="row">
-                <IconTile name={c.icon} color={c.color} small />
-                <span className="main"><span className="t">{c.name}</span>{lineOf(c) && <span className="s">{lineOf(c)}</span>}</span>
-              </div>
-            )}
+            {(c) => {
+              const line = lineOf(c);
+              return (
+                <div className="row">
+                  <IconTile name={c.icon} color={c.color} small />
+                  <span className="main"><span className="t">{c.name}</span>{line && <span className="s">{line}</span>}</span>
+                </div>
+              );
+            }}
           </SortList>
-        ) : tops.map((c) => (
-          <button key={c.id} type="button" className="row" style={c.hidden ? { opacity: .5 } : undefined} onClick={() => setEditing({ kind, cat: c })}>
-            <IconTile name={c.icon} color={c.color} small />
-            <span className="main"><span className="t">{c.name}</span>{lineOf(c) && <span className="s">{lineOf(c)}</span>}</span>
-            <Icon name="chevron-right" className="chev" />
-          </button>
-        ))}
+        ) : tops.map((c) => {
+          const line = lineOf(c);
+          return (
+            <button key={c.id} type="button" className="row" style={c.hidden ? { opacity: .5 } : undefined} onClick={() => setEditing({ kind, cat: c })}>
+              <IconTile name={c.icon} color={c.color} small />
+              <span className="main"><span className="t">{c.name}</span>{line && <span className="s">{line}</span>}</span>
+              <Icon name="chevron-right" className="chev" />
+            </button>
+          );
+        })}
       </section>
 
       {sorting ? (

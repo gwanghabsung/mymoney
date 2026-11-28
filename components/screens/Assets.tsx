@@ -32,12 +32,22 @@ export function Assets() {
 
   const visible = data.accounts.filter(isLive);
   const usdRate = Number(settings?.usd_krw ?? USD_KRW_DEFAULT);
+  // 그룹마다 전체를 다시 훑지 않게 한 번에 모아 둔다
+  const EMPTY = { n: 0, value: 0 };
+  const stockBy = new Map<string, { n: number; value: number }>();
+  for (const h of holdings ?? []) {
+    if (h.hidden || !h.group_id) continue;
+    const got = stockBy.get(h.group_id) ?? { n: 0, value: 0 };
+    got.n += 1;
+    got.value += holdingStat(h, 0, usdRate).value;
+    stockBy.set(h.group_id, got);
+  }
+  const sumBy = new Map<string, number>();
+  for (const a of visible) sumBy.set(a.group_id, (sumBy.get(a.group_id) ?? 0) + a.balance);
+
   /** 그 그룹에 적어 둔 종목 개수와 평가금액 */
-  const stocksOf = (g: AssetGroup) => {
-    const mine = (holdings ?? []).filter((h) => !h.hidden && h.group_id === g.id);
-    return { n: mine.length, value: mine.reduce((t, h) => t + holdingStat(h, 0, usdRate).value, 0) };
-  };
-  const sumOf = (g: AssetGroup) => visible.filter((a) => a.group_id === g.id).reduce((s, a) => s + a.balance, 0);
+  const stocksOf = (g: AssetGroup) => stockBy.get(g.id) ?? EMPTY;
+  const sumOf = (g: AssetGroup) => sumBy.get(g.id) ?? 0;
   /** 그룹에 든 돈 = 계좌 잔액 + 종목 평가금액 */
   const valueOf = (g: AssetGroup) => sumOf(g) + (g.is_stock ? stocksOf(g).value : 0);
   const assetGroups = data.groups.filter((g) => g.kind !== "debt");
@@ -47,8 +57,6 @@ export function Assets() {
   const net = assetTotal - debtTotal;
   const shares = assetGroups.map((g) => ({ g, v: valueOf(g) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
   const positive = shares.reduce((s, x) => s + x.v, 0) || 1;
-  const hasProducts = data.groups.some((g) => g.is_product);
-  const hasStocks = data.groups.some((g) => g.is_stock);
 
   return (
     <main className="page wide">
@@ -79,28 +87,6 @@ export function Assets() {
         )}
       </section>
 
-      {hasProducts && (
-        <Link href="/assets/products" className="notice mobile-only">
-          <IconTile name="receipt" color="#c2703d" small />
-          <span style={{ flex: 1 }}>
-            <span style={{ display: "block", fontSize: 15, fontWeight: 600 }}>상품 기록</span>
-            <span style={{ display: "block", fontSize: 13, color: "var(--ink2)", marginTop: 2 }}>만기에 얼마 받고, 기준금리보다 얼마 더 벌었는지</span>
-          </span>
-          <Icon name="chevron-right" className="chev" />
-        </Link>
-      )}
-
-      {hasStocks && (
-        <Link href="/assets/stocks" className="notice mobile-only">
-          <IconTile name="trending-up" color="#3f6b8a" small />
-          <span style={{ flex: 1 }}>
-            <span style={{ display: "block", fontSize: 15, fontWeight: 600 }}>주식 기록</span>
-            <span style={{ display: "block", fontSize: 13, color: "var(--ink2)", marginTop: 2 }}>종목별로 몇 주 있고, 배당까지 더해 얼마 벌었는지</span>
-          </span>
-          <Icon name="chevron-right" className="chev" />
-        </Link>
-      )}
-
       <div className="groups">
         {data.groups.map((g) => {
           const debt = g.kind === "debt";
@@ -108,6 +94,8 @@ export function Assets() {
           const live = all.filter((a) => a.active !== false || a.hidden);
           const idle = all.filter((a) => a.active === false && !a.hidden);
           const sum = debt ? owed(sumOf(g)) : valueOf(g);
+          const liveN = all.filter(isLive).length;
+          const st = stocksOf(g);
           const row = (a: Acc) => {
             const shown = debt ? owed(a.balance) : a.balance;
             const warn = debt ? shown > 0 : shown < 0;
@@ -139,28 +127,25 @@ export function Assets() {
                 <span>
                   <span className="t" style={{ display: "block" }}>{g.name}</span>
                   <span className="s" style={{ display: "block" }}>
-                    {g.is_stock && all.filter(isLive).length === 0
-                      ? `종목 ${stocksOf(g).n}개`
-                      : `${debt ? "빚 · " : g.is_product ? "상품 " : ""}${all.filter(isLive).length}개${g.is_stock ? ` · 종목 ${stocksOf(g).n}개` : ""}`}
+                    {g.is_stock && liveN === 0
+                      ? `종목 ${st.n}개`
+                      : `${debt ? "빚 · " : g.is_product ? "상품 " : ""}${liveN}개${g.is_stock ? ` · 종목 ${st.n}개` : ""}`}
                   </span>
                 </span>
                 <span className={`amt num${debt && sum > 0 ? " danger" : ""}`}>{won(sum)}원</span>
               </button>
               {live.map(row)}
-              {g.is_stock && (() => {
-                const st = stocksOf(g);
-                return (
-                  <Link href="/assets/stocks" className="ag-item">
-                    <span className="main">
-                      <span className="t" style={{ display: "block" }}>{st.n > 0 ? `종목 ${st.n}개` : "종목 적기"}</span>
-                      <span className="s" style={{ display: "block" }}>
-                        {st.n > 0 ? `평가 ${won(st.value)}원 · 수익률 보기` : "몇 주 있는지 적으면 수익률을 내 드려요"}
-                      </span>
+              {g.is_stock && (
+                <Link href="/assets/stocks" className="ag-item">
+                  <span className="main">
+                    <span className="t" style={{ display: "block" }}>{st.n > 0 ? `종목 ${st.n}개` : "종목 적기"}</span>
+                    <span className="s" style={{ display: "block" }}>
+                      {st.n > 0 ? `평가 ${won(st.value)}원 · 수익률 보기` : "몇 주 있는지 적으면 수익률을 내 드려요"}
                     </span>
-                    <Icon name="chevron-right" className="chev" />
-                  </Link>
-                );
-              })()}
+                  </span>
+                  <Icon name="chevron-right" className="chev" />
+                </Link>
+              )}
               {idle.length > 0 && (
                 <>
                   <p className="ag-sub">안 쓰는 것 {idle.length}개</p>

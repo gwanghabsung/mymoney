@@ -62,17 +62,21 @@ function Calendar({ month, txs, sel, todayKey, onPick, open }: {
 }) {
   const first = monthStart(month).getDay();
   const n = daysInMonth(month);
+  // 한 번 훑으면서 날짜별 합계와 날짜별 기록을 같이 만든다
   const byDay = new Map<string, { e: number; i: number }>();
+  const txByDay = new Map<string, typeof txs>();
   for (const t of txs) {
     const k = dateKey(new Date(t.occurred_at));
     const v = byDay.get(k) ?? { e: 0, i: 0 };
     if (t.kind === "expense") v.e += t.amount;
     if (t.kind === "income") v.i += t.amount;
     byDay.set(k, v);
+    const got = txByDay.get(k);
+    if (got) got.push(t); else txByDay.set(k, [t]);
   }
   const cells: (number | null)[] = [...Array(first).fill(null), ...Array.from({ length: n }, (_, i) => i + 1)];
   while (cells.length % 7) cells.push(null);
-  const dayTx = txs.filter((t) => dateKey(new Date(t.occurred_at)) === sel);
+  const dayTx = txByDay.get(sel) ?? [];
   const net = netOf(dayTx);
 
   return (
