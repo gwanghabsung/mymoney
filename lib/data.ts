@@ -441,6 +441,19 @@ export function netWorthOf(data: AccountsData | undefined, holdings: Holding[] |
   return accounts + stocks;
 }
 
+/**
+ * 지출 결제수단으로 쓸 수 있는 계좌.
+ * 예·적금·채권·RP 와 증권 계좌에서는 돈을 쓰는 게 아니라 옮기는 것이라 뺀다.
+ * keep 은 이미 그렇게 적어 둔 기록을 고칠 때 그 계좌를 남겨 두려고 쓴다.
+ */
+export function spendableAccounts<T extends { id: string; group_id: string }>(
+  data: AccountsData | undefined, list: T[], keep?: string | null,
+) {
+  const blocked = new Set((data?.groups ?? []).filter((g) => g.is_product || g.is_stock).map((g) => g.id));
+  const out = list.filter((a) => a.id === keep || !blocked.has(a.group_id));
+  return out.length ? out : list;
+}
+
 /** 매달 또박또박 넣는 돈 = 굴리는 적립식 상품의 월 납입액 합계 */
 export const monthlySavingOf = (data: AccountsData | undefined) =>
   (data?.accounts ?? [])

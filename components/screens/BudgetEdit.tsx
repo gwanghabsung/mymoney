@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { saveBudgets, useBudgets, useCategories } from "@/lib/data";
-import { addMonths, monthKey, monthLabel, onlyDigits, won } from "@/lib/format";
+import { saveBudgets, topOf, useBudgets, useCategories, useRecurring } from "@/lib/data";
+import { addMonths, josa, monthKey, monthLabel, onlyDigits, won } from "@/lib/format";
 import { sb } from "@/lib/supabase";
-import { IconTile } from "../Icon";
+import { Icon, IconTile } from "../Icon";
 import { MonthNav } from "../MonthNav";
 import { Skeleton, useBusy, useToast } from "../ui";
+import Link from "next/link";
 import { BackBar } from "./Settings";
 
 export function BudgetEdit() {
@@ -32,6 +33,7 @@ export function BudgetEdit() {
 function BudgetForm({ month }: { month: string }) {
   const { data: budgets } = useBudgets(month);
   const { data: cats } = useCategories();
+  const { data: rules } = useRecurring();
   const [draft, setDraft] = useState<Record<string, number> | null>(null);
   const { run, busy } = useBusy();
   const toast = useToast();
@@ -42,12 +44,30 @@ function BudgetForm({ month }: { month: string }) {
   const values = draft ?? saved;
   const total = tops.reduce((a, c) => a + (values[c.id] ?? 0), 0);
 
+  // 정기지출은 이 달에 꼭 나갈 돈이라 카테고리마다 "적어도 이만큼"이 된다
+  const fixedBy = new Map<string, number>();
+  for (const r of rules ?? []) {
+    if (!r.active || r.kind !== "expense") continue;
+    const top = topOf(cats, r.category_id);
+    if (top) fixedBy.set(top, (fixedBy.get(top) ?? 0) + r.amount);
+  }
+  const fixedSum = [...fixedBy.values()].reduce((a, b) => a + b, 0);
+  const short = tops.filter((c) => (fixedBy.get(c.id) ?? 0) > (values[c.id] ?? 0));
+
   async function copyPrev() {
     const prev = addMonths(month, -1);
     const { data, error } = await sb().from("budgets").select("category_id, amount").eq("month", prev);
     if (error || !data?.length) { toast(`${monthLabel(prev)} 예산이 없어요`); return; }
     setDraft(Object.fromEntries(data.filter((b) => b.category_id).map((b) => [b.category_id as string, Number(b.amount)])));
     toast(`${monthLabel(prev)} 예산을 불러왔어요. 저장해야 반영돼요`);
+  }
+
+  /** 정기지출만큼은 적어도 잡아 둔다 */
+  function fillFixed() {
+    const next = { ...values };
+    for (const c of tops) next[c.id] = Math.max(next[c.id] ?? 0, fixedBy.get(c.id) ?? 0);
+    setDraft(next);
+    toast("정기지출만큼 채웠어요. 저장해야 반영돼요");
   }
 
   async function save() {
@@ -64,11 +84,41 @@ function BudgetForm({ month }: { month: string }) {
           {monthLabel(addMonths(month, -1))} 예산 불러오기
         </button>
       </section>
+      {fixedSum > 0 && (
+        <section className="card">
+          <div className="row" style={{ padding: 0 }}>
+            <IconTile name="repeat" color="#7a5fb0" small />
+            <span className="main">
+              <span className="t">정기지출로 매달 나가는 돈</span>
+              <span className="s">{[...fixedBy.keys()].length}개 카테고리에 걸려 있어요</span>
+            </span>
+            <span className="amt num">{won(fixedSum)}원</span>
+          </div>
+          {short.length > 0 ? (
+            <>
+              <p className="cap-s" style={{ marginTop: 12, lineHeight: 1.6 }}>
+                <b style={{ color: "var(--ink)" }}>{short.map((c) => c.name).join(" · ")}</b>
+                {josa(short[short.length - 1].name, "은", "는")} 정기지출보다 예산이 적어요.
+              </p>
+              <button type="button" className="btn m tint" style={{ marginTop: 10 }} onClick={fillFixed}>정기지출만큼 채우기</button>
+            </>
+          ) : (
+            <p className="cap-s" style={{ marginTop: 12, lineHeight: 1.6 }}>예산이 정기지출을 모두 덮고 있어요.</p>
+          )}
+          <Link href="/settings/recurring" className="link-btn">정기지출 고치기<Icon name="chevron-right" /></Link>
+        </section>
+      )}
+
       <section className="set">
         {tops.map((c) => (
           <label key={c.id} className="row">
             <IconTile name={c.icon} color={c.color} small />
-            <span className="main"><span className="t">{c.name}</span>{c.is_fixed && <span className="s">고정비</span>}</span>
+            <span className="main">
+              <span className="t">{c.name}</span>
+              <span className="s num">
+                {[c.is_fixed && "고정비", (fixedBy.get(c.id) ?? 0) > 0 && `정기지출 ${won(fixedBy.get(c.id)!)}원`].filter(Boolean).join(" · ")}
+              </span>
+            </span>
             <input
               className="num" inputMode="numeric" placeholder="0" aria-label={`${c.name} 예산`}
               style={{ width: 120, border: 0, background: "none", textAlign: "right", fontSize: 16, fontWeight: 600, outline: "none" }}

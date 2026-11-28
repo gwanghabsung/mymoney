@@ -5,7 +5,7 @@ import {
   Ellipsis, Film, Fish, Flower, FolderPlus, Fuel, Gamepad2, Gem, Gift, Glasses, GraduationCap, GripVertical, Hammer, HandCoins, Heart, HeartPulse, House,
   IceCreamCone, Inbox, Lamp, Landmark, Leaf, Link2, List, LogOut, Luggage, Martini, MessageSquare, MoonStar, Mountain, Music, Package, Palette,
   PawPrint, Pencil, PiggyBank, Pill, Pizza, Plane, Plus, Popcorn, Receipt, Repeat, Salad, Sandwich, Scissors, ScrollText, Search, Settings, Shapes,
-  Share, Shirt, ShoppingBasket, ShoppingCart, Smartphone, Sofa, Soup, Sparkles, Sprout, Star, Stethoscope, Store, Syringe, Target, Tent, Ticket,
+  Menu, Share, Shirt, ShoppingBasket, ShoppingCart, Smartphone, Sofa, Soup, Sparkles, Sprout, Star, Stethoscope, Store, Syringe, Target, Tent, Ticket,
   TrainFront, Trash2, TreePine, TrendingUp, Trophy, User, Users, Utensils, Vault, Wallet, WashingMachine, Wifi, Wine, X, Zap, type LucideIcon,
 } from "lucide-react";
 
@@ -20,7 +20,7 @@ const MAP: Record<string, LucideIcon> = {
   plane: Plane, plus: Plus, receipt: Receipt, repeat: Repeat, "scroll-text": ScrollText, search: Search,
   settings: Settings, shapes: Shapes, shirt: Shirt, "shopping-basket": ShoppingBasket, smartphone: Smartphone,
   sparkles: Sparkles, target: Target, "trash-2": Trash2, user: User, "trending-up": TrendingUp, utensils: Utensils, wallet: Wallet,
-  wifi: Wifi, wine: Wine, x: X, zap: Zap,
+  wifi: Wifi, wine: Wine, menu: Menu, x: X, zap: Zap,
   // 더 고를 수 있게 넓힌 것들
   apple: Apple, baby: Baby, bandage: Bandage, bath: Bath, bed: Bed, beer: Beer, bike: Bike, bitcoin: Bitcoin, briefcase: Briefcase,
   cake: Cake, calculator: Calculator, camera: Camera, candy: Candy, "car-taxi-front": CarTaxiFront, cat: Cat, "chart-line": ChartLine,

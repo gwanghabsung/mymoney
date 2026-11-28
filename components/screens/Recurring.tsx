@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { deleteRecurring, saveRecurring, useAccounts, useCategories, useRecurring } from "@/lib/data";
+import { deleteRecurring, saveRecurring, spendableAccounts, useAccounts, useCategories, useRecurring } from "@/lib/data";
 import { onlyDigits, won } from "@/lib/format";
 import { KIND_LABEL, lastDue, nextDue, untilLabel, ymd, type RecurringRule } from "@/lib/recurring";
 import type { Kind } from "@/lib/types";
@@ -112,9 +112,12 @@ function RuleForm({ rule, cats, acc, onDone }: {
   const tops = cats.filter((c) => c.kind === catKind && !c.parent_id && (!c.hidden || c.id === catId));
   const picked = cats.find((c) => c.id === catId);
   const topId = picked?.parent_id ?? picked?.id ?? null;
-  const subs = cats.filter((c) => c.parent_id === topId && (!c.hidden || c.id === catId));
+  // 큰 카테고리를 아직 안 골랐으면 세부도 없다 (topId 가 null 이면 큰 카테고리가 몽땅 걸린다)
+  const subs = topId ? cats.filter((c) => c.parent_id === topId && (!c.hidden || c.id === catId)) : [];
   const usable = acc.accounts.filter((a) => (!a.hidden && !a.closed_on) || a.id === accId || a.id === toId);
-  const accountId = accId ?? usable.find((a) => a.active !== false)?.id ?? usable[0]?.id ?? null;
+  // 상품·증권 계좌에서는 돈이 나가지 않는다 (옮기기만 된다)
+  const payable = kind === "expense" ? spendableAccounts(acc, usable, accId) : usable;
+  const accountId = accId ?? payable.find((a) => a.active !== false)?.id ?? payable[0]?.id ?? null;
   const toAccountId = toId ?? usable.find((a) => a.id !== accountId)?.id ?? null;
 
   async function save() {
@@ -142,7 +145,7 @@ function RuleForm({ rule, cats, acc, onDone }: {
   return (
     <div>
       <p className="mid">{rule ? "정기지출 고치기" : "새 정기지출"}</p>
-      <Seg value={kind} onChange={(k) => { setKind(k); setCatId(null); }}
+      <Seg value={kind} onChange={(k) => { setKind(k); setCatId(null); setAccId(null); }}
         options={[["expense", "지출"], ["income", "수입"], ["transfer", "이체"]]} />
 
       <label className="lbl" htmlFor="rc-amount">매달 얼마인가요?</label>
@@ -172,7 +175,7 @@ function RuleForm({ rule, cats, acc, onDone }: {
         <label className="k" htmlFor="rc-acc">{kind === "transfer" ? "보내는 곳" : kind === "income" ? "들어온 곳" : "결제수단"}</label>
         <span className="v">
           <select id="rc-acc" value={accountId ?? ""} onChange={(e) => setAccId(e.target.value)}>
-            {usable.map((a) => <option key={a.id} value={a.id}>{a.name}{a.active === false ? " (안 씀)" : ""}</option>)}
+            {payable.map((a) => <option key={a.id} value={a.id}>{a.name}{a.active === false ? " (안 씀)" : ""}</option>)}
           </select>
           <Icon name="chevron-down" />
         </span>

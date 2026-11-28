@@ -134,7 +134,7 @@ export function Assets() {
           };
           return (
             <section key={g.id} className="card" style={{ padding: "16px 20px" }}>
-              <button type="button" className="ag-head" style={{ width: "100%", textAlign: "left" }} onClick={() => setEditing({ type: "group", group: g })}>
+              <button type="button" className="ag-head group" style={{ width: "100%", textAlign: "left" }} onClick={() => setEditing({ type: "group", group: g })}>
                 <IconTile name={g.icon} color={g.color} small />
                 <span>
                   <span className="t" style={{ display: "block" }}>{g.name}</span>

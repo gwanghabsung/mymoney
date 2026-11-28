@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { deleteTx, saveTx, useAccounts, useCategories, useDividendGoal, useHoldings } from "@/lib/data";
+import { deleteTx, saveTx, spendableAccounts, useAccounts, useCategories, useDividendGoal, useHoldings } from "@/lib/data";
 import { dividendCats } from "@/lib/dividend";
 import { dateKey, hhmm, onlyDigits, readKorean, won } from "@/lib/format";
 import type { Holding, Kind, Tx } from "@/lib/types";
@@ -78,12 +78,7 @@ function TxForm({ args, onDone }: { args: OpenArgs; onDone: () => void }) {
   // 숨긴 것과 끝낸 상품은 빼고, 안 쓰는 통장은 뒤로 미룬다
   const selectable = (acc?.accounts ?? []).filter((a) => (!a.hidden && !a.closed_on) || a.id === account || a.id === toAccount);
   // 예·적금·채권·RP 와 증권 계좌로는 돈을 쓸 수 없다 (옮기기만 된다). 지출에서는 뺀다
-  const spendable = selectable.filter((a) => {
-    if (a.id === account) return true;
-    const g = acc?.groups.find((x) => x.id === a.group_id);
-    return !g?.is_product && !g?.is_stock;
-  });
-  const payable = kind === "expense" && spendable.length ? spendable : selectable;
+  const payable = kind === "expense" ? spendableAccounts(acc, selectable, account) : selectable;
   const inUse = payable.filter((a) => a.active !== false);
   const preferred = inUse.length ? inUse : payable;
   const fallbackAccount = readLast(kind) ?? preferred[0]?.id ?? null;

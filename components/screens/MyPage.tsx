@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import {
-  monthlySavingOf, netWorthOf, saveSettings, useAccounts, useBudgets, useHoldings, useSettings,
+  monthlySavingOf, netWorthOf, saveSettings, topOf, useAccounts, useBudgets, useCategories, useHoldings,
+  useRecurring, useSettings,
 } from "@/lib/data";
 import { josa, monthKey, monthLabel, onlyDigits, readKorean, won } from "@/lib/format";
 import { USD_KRW_DEFAULT } from "@/lib/stock";
@@ -25,6 +26,8 @@ export function MyPage() {
   const { data: acc } = useAccounts();
   const { data: holdings } = useHoldings();
   const { data: budgets } = useBudgets(month);
+  const { data: cats } = useCategories();
+  const { data: rules } = useRecurring();
   const [editing, setEditing] = useState(false);
 
   if (!s || !acc) {
@@ -44,9 +47,18 @@ export function MyPage() {
   const income = Number(s.monthly_income ?? 0);
   const saving = monthlySavingOf(acc);
   const budget = (budgets ?? []).reduce((t, b) => t + b.amount, 0);
-  const rest = Math.max(0, income - budget - saving);
+
+  // 정기지출은 이미 예산에 잡힌 카테고리면 예산 안에 있다. 밖에 있는 것만 따로 센다
+  const budgeted = new Set((budgets ?? []).filter((b) => b.amount > 0 && b.category_id).map((b) => b.category_id!));
+  const live = (rules ?? []).filter((r) => r.active && r.kind === "expense");
+  const fixedAll = live.reduce((t, r) => t + r.amount, 0);
+  const fixed = live
+    .filter((r) => { const top = topOf(cats, r.category_id); return !top || !budgeted.has(top); })
+    .reduce((t, r) => t + r.amount, 0);
+
+  const rest = Math.max(0, income - budget - fixed - saving);
   const pct = (v: number) => (income > 0 ? (v / income) * 100 : 0);
-  const over = income > 0 && budget + saving > income;
+  const over = income > 0 && budget + fixed + saving > income;
 
   return (
     <main className="page wide">
@@ -108,25 +120,30 @@ export function MyPage() {
                 </p>
 
                 <div className="split" style={{ marginTop: 16 }} role="img"
-                  aria-label={`예산 ${pct(budget).toFixed(0)}%, 저축 ${pct(saving).toFixed(0)}%, 남는 돈 ${pct(rest).toFixed(0)}%`}>
+                  aria-label={`예산 ${pct(budget).toFixed(0)}%, 정기지출 ${pct(fixed).toFixed(0)}%, 저축 ${pct(saving).toFixed(0)}%, 남는 돈 ${pct(rest).toFixed(0)}%`}>
                   <i className="b" style={{ width: `${Math.min(100, pct(budget))}%` }} />
+                  <i className="f" style={{ width: `${Math.min(100, pct(fixed))}%` }} />
                   <i className="s" style={{ width: `${Math.min(100, pct(saving))}%` }} />
                   <i className="r" style={{ width: `${Math.max(0, pct(rest))}%` }} />
                 </div>
                 <div className="split-key num">
                   <span><i className="b" />예산 {won(budget)}원</span>
+                  {fixed > 0 && <span><i className="f" />정기지출 {won(fixed)}원</span>}
                   <span><i className="s" />저축 {won(saving)}원</span>
                   <span><i className="r" />남는 돈 {won(rest)}원</span>
                 </div>
 
                 {over && (
                   <p className="cap-s" style={{ marginTop: 12, color: "var(--danger)", lineHeight: 1.6 }}>
-                    예산과 저축을 더하면 한 달 수입보다 {won(budget + saving - income)}원 많아요.
+                    예산·정기지출·저축을 더하면 한 달 수입보다 {won(budget + fixed + saving - income)}원 많아요.
                   </p>
                 )}
                 <p className="cap-s" style={{ marginTop: 12, lineHeight: 1.6 }}>
                   저축은 굴리는 <b style={{ color: "var(--ink)" }}>적금</b>의 매달 넣는 돈을 모은 값이에요.
                   예산은 {monthLabel(month)}에 정해 둔 예산 합계고요.
+                  {fixedAll > 0 && (fixedAll > fixed
+                    ? <> 정기지출 {won(fixedAll)}원 가운데 예산에 이미 잡힌 {won(fixedAll - fixed)}원은 예산 쪽에 들어 있어요.</>
+                    : <> 정기지출은 예산에 안 잡힌 것들이에요.</>)}
                 </p>
               </>
             ) : (

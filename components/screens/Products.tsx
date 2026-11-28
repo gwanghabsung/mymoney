@@ -8,7 +8,7 @@ import {
   maturityLabel, productPlan, productResult,
 } from "@/lib/product";
 import type { ProductType } from "@/lib/types";
-import { IconTile } from "../Icon";
+import { Icon, IconTile } from "../Icon";
 import { Bar, Sheet, Skeleton, useBusy, useToast } from "../ui";
 import { BackBar } from "./Settings";
 
@@ -19,6 +19,7 @@ export function Products() {
   const { data } = useAccounts();
   const [fixing, setFixing] = useState<AccountsData["accounts"][number] | null>(null);
   const [only, setOnly] = useState<ProductType | null>(null);
+  const [openList, setOpenList] = useState(false);
   const { data: s } = useSettings();
   const base = Number(s?.base_rate_pct ?? BASE_RATE_DEFAULT);
 
@@ -118,12 +119,19 @@ export function Products() {
                 <p className="cap-s" style={{ marginTop: 8, lineHeight: 1.6 }}>
                   적금 {monthly.length}개에 또박또박 넣는 돈이에요. 1년이면 {won(monthlySum * 12)}원이고요.
                 </p>
-                <div className="hr" style={{ margin: "16px 0 6px" }} />
-                {monthly.map((x) => (
-                  <div key={x.a.id} className="plan-row num">
-                    <span className="k">{x.a.name}</span><span className="v">{won(x.amount)}원</span>
+                <button type="button" className="link-btn" aria-expanded={openList} onClick={() => setOpenList(!openList)}>
+                  {openList ? "접기" : `상품별로 보기 (${monthly.length}개)`}
+                  <Icon name={openList ? "chevron-up" : "chevron-down"} />
+                </button>
+                {openList && (
+                  <div className="fold">
+                    {monthly.map((x) => (
+                      <div key={x.a.id} className="plan-row num">
+                        <span className="k">{x.a.name}</span><span className="v">{won(x.amount)}원</span>
+                      </div>
+                    ))}
                   </div>
-                ))}
+                )}
               </section>
             )}
 
@@ -158,6 +166,11 @@ export function Products() {
 
                       <div style={{ marginTop: 10 }}>
                         <div className="plan-row num"><span className="k">지금 모인 돈</span><span className="v">{won(a.balance)}원</span></div>
+                        {a.product_type === "saving" && Number(a.monthly_amount ?? 0) > 0 && (
+                          <div className="plan-row num"><span className="k">매달 넣는 돈</span>
+                            <span className="v">{won(Number(a.monthly_amount))}원</span>
+                          </div>
+                        )}
                         {plan ? (
                           <>
                             {plan.open
