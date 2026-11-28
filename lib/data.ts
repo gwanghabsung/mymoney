@@ -6,7 +6,7 @@ import { callApi } from "./push-client";
 import { sb } from "./supabase";
 import { addMonths, monthStart } from "./format";
 import type { RecurringRule } from "./recurring";
-import type { Account, AssetGroup, Budget, Category, DividendGoal, Holding, Total, Tx, TxInput } from "./types";
+import type { Account, AssetGroup, Budget, Category, DividendGoal, Holding, Report, Total, Tx, TxInput } from "./types";
 
 // ───────── 읽기 ─────────
 
@@ -231,6 +231,7 @@ export type Settings = {
   nightly_reminder: boolean;
   reminder_hour: number;
   inbox_alert: boolean;
+  report_alert: boolean;
   webhook_token: string;
   /** 상품 성적을 견줄 한국 기준금리 % */
   base_rate_pct: number;
@@ -239,7 +240,7 @@ export type Settings = {
 };
 
 export function useSettings() {
-  return useData(["settings"], () => must<Settings | null>(sb().from("settings").select("budget_alerts, thresholds, nightly_reminder, reminder_hour, inbox_alert, webhook_token, base_rate_pct, usd_krw").maybeSingle()));
+  return useData(["settings"], () => must<Settings | null>(sb().from("settings").select("budget_alerts, thresholds, nightly_reminder, reminder_hour, inbox_alert, report_alert, webhook_token, base_rate_pct, usd_krw").maybeSingle()));
 }
 
 /** 바로 화면에 반영하고 저장한다 */
@@ -247,6 +248,25 @@ export async function saveSettings(patch: Partial<Settings>) {
   await mutate(["settings"], (cur: Settings | null | undefined) => (cur ? { ...cur, ...patch } : cur), { revalidate: false });
   await must(sb().from("settings").upsert(patch, { onConflict: "user_id" }).select());
   await mutate(["settings"]);
+}
+
+/** 그달 리포트 하나 */
+export function useReport(month: string) {
+  return useData(["report", month], () =>
+    must<Report | null>(sb().from("reports").select("*").eq("month", month).maybeSingle()));
+}
+
+/** 리포트가 있는 달 목록 (최신순) */
+export function useReportMonths() {
+  return useData(["report-months"], () =>
+    must<{ month: string; grade: string }[]>(sb().from("reports").select("month, grade").order("month", { ascending: false })));
+}
+
+/** 리포트를 만들거나 다시 쓴다. 서버가 Gemini 를 부른다 */
+export async function makeReport(month: string, rewrite = false) {
+  await callApi("/api/report/run", { month, rewrite });
+  await mutate(["report", month]);
+  await mutate(["report-months"]);
 }
 
 export function useInboxCount() {
@@ -314,6 +334,12 @@ export async function saveBudgets(month: string, rows: { category_id: string; am
       sb().from("budgets").upsert(keep.map((r) => ({ month, ...r })), { onConflict: "user_id,month,category_id" }).select(),
     );
   if (drop.length) await must(sb().from("budgets").delete().eq("month", month).in("category_id", drop).select());
+  await mutate(["budgets", month]);
+}
+
+/** 리포트의 예산 제안을 다음 달 예산에 넣는다 */
+export async function applyBudget(month: string, categoryId: string, amount: number) {
+  await must(sb().from("budgets").upsert({ month, category_id: categoryId, amount }, { onConflict: "user_id,month,category_id" }).select());
   await mutate(["budgets", month]);
 }
 

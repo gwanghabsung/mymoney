@@ -96,3 +96,55 @@ export type Total = {
   total: number;
   cnt: number;
 };
+
+// ───────── AI 월간 리포트 ─────────
+
+export type Grade = "잘했어요" | "아쉬워요" | "정신 차려요";
+export type Flag = { type: string; level: "firm" | "warn" } & Record<string, unknown>;
+
+/** 코드가 계산해 AI 에게 보내는 숫자. AI 는 이 숫자만 쓴다 */
+export type ReportInput = {
+  month: string;
+  grade: Grade;
+  days_in_month: number;
+  missing_record_days: number;
+  income_total: number;
+  expense_total: number;
+  saved: number;
+  saving_rate_pct: number;
+  last_month: { expense_total: number; diff: number };
+  budget: { total: number; used_pct: number; left: number };
+  categories: {
+    name: string; is_fixed: boolean; spent: number; budget: number; used_pct: number;
+    last_month: number; diff_vs_last: number; avg_3m: number; count: number;
+    subs?: { name: string; spent: number; count: number }[];
+    top_merchants?: { name: string; spent: number; count: number }[];
+  }[];
+  flags: Flag[];
+  previous_promises: { text: string; result: "지켰어요" | "못 지켰어요"; actual: number }[];
+  dividend?: { goal_monthly: number; expected_monthly: number; progress_pct: number; buy_plan_this_month: number; bought_this_month: number };
+};
+
+/** AI 가 쓴 글 */
+export type ReportOutput = {
+  grade: string;
+  headline: string;
+  summary: string;
+  praise: { title: string; detail: string }[];
+  scold: { category: string; fact: string; why: string; rule: string }[];
+  promise_check?: { promise: string; result: string; comment: string }[];
+  next_actions: { text: string; category?: string; kind: string; limit?: number }[];
+  budget_suggestions?: { category: string; current: number; suggested: number; reason: string }[];
+  closing: string;
+};
+
+export type Report = {
+  id: string;
+  month: string;
+  grade: Grade;
+  input: ReportInput;
+  output: ReportOutput;
+  model: string;
+  rewrite_count: number;
+  created_at: string;
+};

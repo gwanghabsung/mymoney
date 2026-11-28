@@ -9,6 +9,7 @@ import { CHART_COLORS, Donut, LineChart, REST_COLOR } from "../charts";
 import { Icon, IconTile } from "../Icon";
 import { MonthNav, YearNav } from "../MonthNav";
 import { Seg, Skeleton } from "../ui";
+import { ReportBanner } from "./Report";
 
 /** 큰 카테고리별 합계 */
 export function sumByTop(rows: Total[], kind: "expense" | "income", month?: string) {
@@ -57,6 +58,8 @@ function MonthStats({ month }: { month: string }) {
   const rest = list.slice(5).reduce((a, x) => a + x.v, 0);
 
   return (
+    <>
+    <ReportBanner month={month} />
     <div className="cols">
       <div className="col">
       <section className="card">
@@ -103,6 +106,7 @@ function MonthStats({ month }: { month: string }) {
       )}
       </div>
     </div>
+    </>
   );
 }
 

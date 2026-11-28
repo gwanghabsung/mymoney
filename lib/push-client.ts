@@ -65,11 +65,13 @@ export async function turnOffPush() {
 }
 
 /** 로그인 토큰을 붙여 우리 서버 API 를 부른다 */
-export async function callApi<T = unknown>(path: string): Promise<T> {
+export async function callApi<T = unknown>(path: string, body?: unknown): Promise<T> {
   const { data } = await sb().auth.getSession();
   const token = data.session?.access_token;
-  const res = await fetch(path, { method: "POST", headers: token ? { Authorization: `Bearer ${token}` } : {} });
-  const body = (await res.json().catch(() => ({}))) as T & { error?: string };
-  if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
-  return body;
+  const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const res = await fetch(path, { method: "POST", headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  const out = (await res.json().catch(() => ({}))) as T & { error?: string };
+  if (!res.ok) throw new Error(out.error ?? `HTTP ${res.status}`);
+  return out;
 }

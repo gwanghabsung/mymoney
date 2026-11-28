@@ -13,6 +13,7 @@
    - `0005_products.sql` 예적금·채권 상품 기록, 통장 사용/미사용
    - `0006_recurring_cron.sql` 정기지출 자동 기록 예약 (0003 을 먼저 해야 해요)
    - `0007_real_rate_stocks.sql` 상품 실제 이자·기준금리 비교, 주식 종목별 기록
+   - `0008_report_cron.sql` AI 월간 리포트 예약 (0003 을 먼저 해야 해요)
 3. **Authentication > Sign In / Providers > Email**
    - "Confirm email"을 끄면 가입 바로 로그인돼요. 켜 두면 메일 확인 후 로그인.
 4. **Project Settings > API Keys**에서 URL과 Publishable key(또는 anon key)를 복사해 `.env.local`에 넣기. 형식은 [.env.example](.env.example).
@@ -84,6 +85,26 @@ npx web-push generate-vapid-keys
 - 문자 자동기록은 서버에서 `SUPABASE_SECRET_KEY` 를 쓰므로 Vercel 환경 변수에 넣어야 동작해요.
 
 아이폰은 다른 앱의 알림(토스·카카오톡)을 넘겨 주지 않아서 **문자만** 자동으로 받을 수 있어요.
+
+## AI 월간 리포트
+
+지난달 기록을 AI가 읽고 잘한 것과 새는 곳을 짚어 줘요. **통계 > 월간 맨 위 배너**에서 열어요.
+
+**쓰려면** [aistudio.google.com/apikey](https://aistudio.google.com/apikey) 에서 키를 만들어 Vercel 환경 변수에 넣어요.
+
+- `GEMINI_API_KEY` (비밀, 서버에서만 써요)
+- `GEMINI_MODEL` 은 안 넣으면 `gemini-2.5-flash` 예요. 모델이 바뀌면 여기만 고치면 돼요.
+- 예약으로 저절로 나오게 하려면 [0008_report_cron.sql](supabase/migrations/0008_report_cron.sql)을 실행하고 `SUPABASE_SECRET_KEY` 와 `CRON_SECRET` 도 넣어요.
+
+**어떻게 쓰나요**
+
+- 매달 1일 아침 9시에 지난달 리포트가 저절로 나오고 알림이 와요. 예약을 안 걸었으면 리포트 화면에서 **[리포트 만들기]**를 누르면 돼요.
+- **숫자는 모두 코드가 계산해요.** 합계, 지난달 차이, 3개월 평균, 예산 사용률, 등급, 혼낼 거리까지 코드가 정하고, AI는 그 숫자로 말만 써요. 없는 숫자를 지어내지 못하게 하려는 거예요.
+- 마음에 안 들면 **[다시 쓰기]**. 리포트 하나당 3번까지예요.
+- **다음 달 할 일**은 규칙으로 저장해 뒀다가 **다음 달 리포트에서 코드가 채점**해요. 못 지키면 그다음 리포트에서 짚어요.
+- **예산 제안**의 [적용하기]를 누르면 다음 달 예산에 바로 들어가요.
+- 구글 무료 등급은 보낸 내용이 제품 개선에 쓰일 수 있어요. 그래서 **합계·카테고리 이름·가게 이름까지만** 보내요. 계좌번호, 카드번호, 문자 원문은 보내지 않아요.
+- 알림이 싫으면 **설정 > 알림 > 월간 리포트 알림**을 꺼요.
 
 ## 상품 기록 (예금·적금·채권)
 

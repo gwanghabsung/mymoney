@@ -474,3 +474,18 @@ button:disabled { opacity: .38; cursor: default; }
   .btn.primary:hover { filter: brightness(1.08); }
   .btn.soft:hover, .btn.tint:hover { filter: brightness(.97); }
 }
+
+/* ───────── AI 월간 리포트 ───────── */
+.pill svg { width: 14px; height: 14px; margin-right: 4px; stroke-width: 2.4; }
+.grade-card { padding: 22px 20px 24px; }
+.rep-card { padding: 18px 20px; }
+.rep-head { display: flex; align-items: center; gap: 10px; }
+.rep-head .t { font-size: 16px; font-weight: 700; }
+.rep-body { font-size: 15px; line-height: 1.65; color: var(--ink2); margin-top: 10px; }
+.rep-card.scold { border-left: 3px solid var(--danger); border-radius: 24px; }
+.rep-card.scold .fact { font-size: 17px; font-weight: 700; line-height: 1.5; margin-top: 12px; letter-spacing: -.02em; }
+.rep-card.scold .rule {
+  display: flex; gap: 2px; align-items: flex-start; margin-top: 12px; padding: 11px 12px 11px 8px;
+  background: var(--danger-soft); border-radius: 14px; font-size: 14.5px; font-weight: 600; line-height: 1.55; color: var(--danger);
+}
+.rep-card.scold .rule svg { width: 18px; height: 18px; flex: none; margin-top: 1px; }

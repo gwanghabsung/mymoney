@@ -56,6 +56,14 @@ export function NotifySettings() {
             ))}
           </div>
         )}
+        <div className="row" style={{ borderTop: "1px solid var(--line)" }}>
+          <IconTile name="sparkles" color="#7a5fb0" small />
+          <span className="main">
+            <span className="t">월간 리포트 알림</span>
+            <span className="s">매달 1일 아침, 지난달 리포트가 나오면</span>
+          </span>
+          <Switch on={s?.report_alert !== false} label="월간 리포트 알림" onChange={(v) => save({ report_alert: v })} />
+        </div>
       </div>
     </>
   );
