@@ -1,7 +1,17 @@
 import type { Account, ProductType } from "./types";
 
-export const PRODUCT_LABEL: Record<ProductType, string> = { deposit: "예금", saving: "적금", bond: "채권" };
-export const PRODUCT_TYPES: [ProductType, string][] = [["deposit", "예금"], ["saving", "적금"], ["bond", "채권"]];
+export const PRODUCT_LABEL: Record<ProductType, string> = { deposit: "예금", saving: "적금", bond: "채권", rp: "RP" };
+export const PRODUCT_TYPES: [ProductType, string][] = [["deposit", "예금"], ["saving", "적금"], ["bond", "채권"], ["rp", "RP"]];
+
+/**
+ * RP 는 맡긴 게 아니라 사고파는 것이라 말이 다르다.
+ * 늘어난 돈은 '이자'가 아니라 '매매 차익', 끝내는 건 '만기·해지'가 아니라 '판매'.
+ */
+export const isRp = (t: ProductType | null | undefined) => t === "rp";
+export const GAIN_WORD = (t: ProductType | null | undefined) => (isRp(t) ? "매매 차익" : "이자");
+export const GOT_WORD = (t: ProductType | null | undefined) => (isRp(t) ? "판 금액" : "받은 돈");
+export const END_WORD = (t: ProductType | null | undefined) => (isRp(t) ? "판 날" : "끝난 날");
+export const FINISH_WORD = (t: ProductType | null | undefined) => (isRp(t) ? "판매로 끝내기" : "만기·해지로 끝내기");
 
 /** 일반과세 15.4% (이자소득세 14% + 지방소득세 1.4%) */
 export const TAX_NORMAL = 15.4;
@@ -22,6 +32,7 @@ export type Plan = {
   net: number;           // 만기에 손에 들어오는 돈 (세금 뺀 것)
   daysLeft: number;      // 만기까지 남은 날. 지났으면 0
   overdue: boolean;      // 만기가 지났는지
+  open: boolean;         // 임의형(만기 없음). 오늘까지 붙은 것으로 센다
 };
 
 /**
@@ -30,40 +41,61 @@ export type Plan = {
  * - 적금: 매달 넣은 돈이 남은 개월만큼만 이자를 받는다 (월 이율 × n(n+1)/2)
  * 실제 은행 계산과 1원 단위로는 다를 수 있다.
  */
-export function productPlan(acc: Pick<Account, "product_type" | "rate_pct" | "started_on" | "maturity_on" | "monthly_amount" | "tax_pct">, balance: number): Plan | null {
+export function productPlan(acc: Pick<Account, "product_type" | "rate_pct" | "started_on" | "maturity_on" | "monthly_amount" | "open_ended" | "tax_pct">, balance: number): Plan | null {
   const start = toDate(acc.started_on);
-  const end = toDate(acc.maturity_on);
   const rate = Number(acc.rate_pct ?? 0);
-  if (!end || rate <= 0) return null;
+  if (rate <= 0) return null;
 
-  const months = Math.max(1, start ? monthsBetween(start, end) : 12);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const open = !!acc.open_ended;
+  // 임의형은 만기가 없으니 "오늘 팔면" 을 기준으로 센다
+  const end = open ? today : toDate(acc.maturity_on);
+  if (!end) return null;
+
   const monthly = Number(acc.monthly_amount ?? 0);
   const saving = acc.product_type === "saving" && monthly > 0;
 
-  const principal = saving ? monthly * months : balance;
-  const interest = saving
-    ? monthly * (rate / 100 / 12) * ((months * (months + 1)) / 2)
-    : principal * (rate / 100) * (months / 12);
+  let months: number;
+  let principal: number;
+  let interest: number;
+  let exposure: number;
+
+  if (open) {
+    // 가입한 날부터 오늘까지 날 수로 센다 (며칠만 맡겨도 그만큼)
+    const days = start ? Math.max(0, (today.getTime() - start.getTime()) / 86400000) : 0;
+    months = Math.max(0, Math.round(days / 30.4375));
+    principal = balance;
+    exposure = principal * (days / 365);
+    interest = exposure * (rate / 100);
+  } else {
+    months = Math.max(1, start ? monthsBetween(start, end) : 12);
+    principal = saving ? monthly * months : balance;
+    exposure = saving ? (monthly * ((months * (months + 1)) / 2)) / 12 : principal * (months / 12);
+    interest = saving
+      ? monthly * (rate / 100 / 12) * ((months * (months + 1)) / 2)
+      : principal * (rate / 100) * (months / 12);
+  }
 
   const tax = interest * (Number(acc.tax_pct ?? TAX_NORMAL) / 100);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
   const msLeft = end.getTime() - today.getTime();
 
   return {
     months,
-    exposure: saving ? (monthly * ((months * (months + 1)) / 2)) / 12 : principal * (months / 12),
+    exposure,
     principal,
     interest,
     tax,
     net: principal + interest - tax,
-    daysLeft: Math.max(0, Math.ceil(msLeft / 86400000)),
-    overdue: msLeft < 0,
+    daysLeft: open ? 0 : Math.max(0, Math.ceil(msLeft / 86400000)),
+    overdue: !open && msLeft < 0,
+    open,
   };
 }
 
-/** "D-42" / "오늘 만기" / "만기 지났어요" */
+/** "D-42" / "오늘 만기" / "만기 지났어요" / "임의형" */
 export function maturityLabel(plan: Plan) {
+  if (plan.open) return "임의형";
   if (plan.overdue) return "만기 지났어요";
   if (plan.daysLeft === 0) return "오늘 만기";
   return `D-${plan.daysLeft}`;
@@ -97,7 +129,7 @@ export type Result = {
  * 적금은 매달 넣어 원금이 일한 기간이 짧으므로, 그 양(원·년)으로 나눠 연 이율로 환산한다.
  */
 export function productResult(
-  acc: Pick<Account, "product_type" | "rate_pct" | "started_on" | "maturity_on" | "monthly_amount" | "tax_pct" | "closed_on" | "closed_amount" | "closed_principal" | "closed_interest">,
+  acc: Pick<Account, "product_type" | "rate_pct" | "started_on" | "maturity_on" | "monthly_amount" | "open_ended" | "tax_pct" | "closed_on" | "closed_amount" | "closed_principal" | "closed_interest">,
   baseRatePct = BASE_RATE_DEFAULT,
 ): Result | null {
   const start = toDate(acc.started_on);
@@ -117,7 +149,13 @@ export function productResult(
   if (!interest && principal) interest = got - principal;
   if (principal <= 0 || !Number.isFinite(interest)) return null;
 
-  const exposure = saving ? (monthly * ((months * (months + 1)) / 2)) / 12 : principal * (months / 12);
+  // 임의형은 날 수로 센다. 2주 맡긴 것을 한 달로 세면 수익률이 반으로 보인다
+  const days = start ? Math.max(0, (end.getTime() - start.getTime()) / 86400000) : months * 30.4375;
+  const exposure = acc.open_ended
+    ? principal * (days / 365)
+    : saving
+      ? (monthly * ((months * (months + 1)) / 2)) / 12
+      : principal * (months / 12);
   const baseInterest = baseInterestOf(exposure, baseRatePct);
 
   return {

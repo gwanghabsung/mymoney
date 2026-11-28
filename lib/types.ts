@@ -25,8 +25,8 @@ export type DividendGoal = {
   category_id: string | null;
 };
 
-/** 예금·적금·채권은 상품 단위로 기록한다 (이율·만기·세금) */
-export type ProductType = "deposit" | "saving" | "bond";
+/** 예금·적금·채권·RP 는 상품 단위로 기록한다 (이율·만기·세금) */
+export type ProductType = "deposit" | "saving" | "bond" | "rp";
 
 export type Account = {
   id: string;
@@ -43,6 +43,8 @@ export type Account = {
   started_on: string | null;
   maturity_on: string | null;
   monthly_amount: number | null;
+  /** RP 임의형처럼 만기일 없이 아무 때나 파는 상품 */
+  open_ended: boolean;
   tax_pct: number;
   closed_on: string | null;
   closed_amount: number | null;

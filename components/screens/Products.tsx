@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { saveAccount, saveSettings, useAccounts, useSettings, type AccountsData } from "@/lib/data";
-import { dateKey, onlyDigits, won } from "@/lib/format";
+import { dateKey, josa, onlyDigits, won } from "@/lib/format";
 import {
-  BASE_RATE_DEFAULT, PRODUCT_LABEL, baseInterestOf, dateLabel, maturityLabel, productPlan, productResult,
+  BASE_RATE_DEFAULT, END_WORD, GAIN_WORD, GOT_WORD, PRODUCT_LABEL, baseInterestOf, dateLabel, isRp, maturityLabel,
+  productPlan, productResult,
 } from "@/lib/product";
 import { IconTile } from "../Icon";
 import { Bar, Sheet, Skeleton, useBusy, useToast } from "../ui";
@@ -112,13 +113,19 @@ export function Products() {
                         <div className="plan-row num"><span className="k">지금 모인 돈</span><span className="v">{won(a.balance)}원</span></div>
                         {plan ? (
                           <>
-                            <div className="plan-row num"><span className="k">만기일</span><span className="v">{dateLabel(a.maturity_on)}</span></div>
-                            <div className="plan-row num"><span className="k">이자 (세금 떼고)</span><span className="v inc">+{won(plan.interest - plan.tax)}원</span></div>
+                            {plan.open
+                              ? <div className="plan-row num"><span className="k">산 날</span><span className="v">{dateLabel(a.started_on)} · {plan.months}개월째</span></div>
+                              : <div className="plan-row num"><span className="k">만기일</span><span className="v">{dateLabel(a.maturity_on)}</span></div>}
+                            <div className="plan-row num">
+                              <span className="k">{plan.open ? `지금까지 붙은 ${GAIN_WORD(a.product_type)}` : `${GAIN_WORD(a.product_type)} (세금 떼고)`}</span>
+                              <span className="v inc">+{won(plan.interest - plan.tax)}원</span>
+                            </div>
                             <div className="plan-row num"><span className="k">기준금리 {base}%보다</span>
                               <span className={`v ${edge >= 0 ? "inc" : "danger"}`}>{edge >= 0 ? "+" : "-"}{won(Math.abs(edge))}원</span>
                             </div>
                             <div className="plan-row num" style={{ borderTop: "1px solid var(--line)", marginTop: 4, paddingTop: 10 }}>
-                              <span className="k">만기에 받는 돈</span><span className="v" style={{ fontSize: 17, fontWeight: 700 }}>{won(plan.net)}원</span>
+                              <span className="k">{plan.open ? "지금 팔면 받는 돈" : "만기에 받는 돈"}</span>
+                              <span className="v" style={{ fontSize: 17, fontWeight: 700 }}>{won(plan.net)}원</span>
                             </div>
                           </>
                         ) : (
@@ -152,15 +159,15 @@ export function Products() {
                       </span>
                     </span>
                     {res
-                      ? <span className={`pill ${res.realRate + 0.005 >= res.statedNet ? "inc" : "mute"} num`}>실제 {rate(res.realRate)}</span>
+                      ? <span className={`pill ${res.realRate + 0.005 >= res.statedNet ? "inc" : "mute"} num`}>{isRp(a.product_type) ? "수익률" : "실제"} {rate(res.realRate)}</span>
                       : <span className="amt num gold">{won(Number(a.closed_amount ?? 0))}원</span>}
                   </div>
 
                   {res ? (
                     <div style={{ marginTop: 10 }}>
-                      <div className="plan-row num"><span className="k">넣은 돈 모두</span><span className="v">{won(res.principal)}원</span></div>
-                      <div className="plan-row num"><span className="k">실제로 받은 이자</span><span className="v inc">+{won(res.interest)}원</span></div>
-                      <div className="plan-row num"><span className="k">받은 돈</span><span className="v">{won(res.got)}원</span></div>
+                      <div className="plan-row num"><span className="k">{isRp(a.product_type) ? "살 때 낸 돈" : "넣은 돈 모두"}</span><span className="v">{won(res.principal)}원</span></div>
+                      <div className="plan-row num"><span className="k">{isRp(a.product_type) ? "매매 차익" : "실제로 받은 이자"}</span><span className="v inc">+{won(res.interest)}원</span></div>
+                      <div className="plan-row num"><span className="k">{GOT_WORD(a.product_type)}</span><span className="v">{won(res.got)}원</span></div>
                       <div className="hr" style={{ margin: "12px 0 6px" }} />
                       {res.statedRate > 0 && (
                         <div className="plan-row num">
@@ -170,7 +177,7 @@ export function Products() {
                           </span>
                         </div>
                       )}
-                      <div className="plan-row num"><span className="k">실제 이율</span><span className="v"><b>{rate(res.realRate)}</b></span></div>
+                      <div className="plan-row num"><span className="k">{isRp(a.product_type) ? "연 환산 수익률" : "실제 이율"}</span><span className="v"><b>{rate(res.realRate)}</b></span></div>
                       <div className="plan-row num"><span className="k">기준금리 {base}%였다면</span><span className="v">+{won(res.baseInterest)}원</span></div>
                       <div className="plan-row num hi" style={{ borderTop: "1px solid var(--line)", marginTop: 4, paddingTop: 10 }}>
                         <span className="k">{res.gain >= 0 ? "그보다 더 번 돈" : "그보다 덜 번 돈"}</span>
@@ -181,11 +188,11 @@ export function Products() {
                     </div>
                   ) : (
                     <p className="cap-s" style={{ marginTop: 10, lineHeight: 1.55 }}>
-                      실제로 받은 이자를 적으면 실제 이율과 기준금리와의 차이를 내 드려요.
+                      {isRp(a.product_type) ? "매매 차익" : "실제로 받은 이자"}를 적으면 수익률과 기준금리와의 차이를 내 드려요.
                     </p>
                   )}
                   <button type="button" className="btn m soft" style={{ marginTop: 12 }} onClick={() => setFixing(a)}>
-                    {res ? "받은 돈 고치기" : "실제로 받은 이자 적기"}
+                    {res ? `${GOT_WORD(a.product_type)} 고치기` : `${isRp(a.product_type) ? "매매 차익" : "실제로 받은 이자"} 적기`}
                   </button>
                 </section>
               );
@@ -216,8 +223,8 @@ function ClosedForm({ acc, base, onDone }: { acc: AccountsData["accounts"][numbe
     : null;
 
   async function save() {
-    if (!got) { toast("받은 돈을 적어 주세요"); return; }
-    if (interest >= got) { toast("이자가 받은 돈보다 많아요"); return; }
+    if (!got) { toast(`${GOT_WORD(acc.product_type)}을 적어 주세요`); return; }
+    if (interest >= got) { toast(`${josa(GAIN_WORD(acc.product_type), "이", "가")} ${GOT_WORD(acc.product_type)}보다 많아요`); return; }
     const ok = await run(() => saveAccount({
       id: acc.id, group_id: acc.group_id, name: acc.name,
       closed_on: on, closed_amount: got, closed_interest: interest, closed_principal: got - interest,
@@ -228,21 +235,21 @@ function ClosedForm({ acc, base, onDone }: { acc: AccountsData["accounts"][numbe
   return (
     <div>
       <p className="mid">{acc.name}</p>
-      <label className="lbl" htmlFor="cl-on">끝난 날</label>
+      <label className="lbl" htmlFor="cl-on">{END_WORD(acc.product_type)}</label>
       <input id="cl-on" className="input" type="date" value={on} onChange={(e) => setOn(e.target.value)} />
-      <label className="lbl" htmlFor="cl-got">실제로 받은 돈</label>
+      <label className="lbl" htmlFor="cl-got">{isRp(acc.product_type) ? "판 금액" : "실제로 받은 돈"}</label>
       <input id="cl-got" className="input num" inputMode="numeric" value={got ? won(got) : ""} placeholder="0"
         onChange={(e) => setGot(Math.min(onlyDigits(e.target.value), 99_999_999_999))} />
-      <label className="lbl" htmlFor="cl-int">그중 실제로 받은 이자</label>
+      <label className="lbl" htmlFor="cl-int">{isRp(acc.product_type) ? "그중 매매 차익" : "그중 실제로 받은 이자"}</label>
       <input id="cl-int" className="input num" inputMode="numeric" value={interest ? won(interest) : ""} placeholder="0" autoFocus
         onChange={(e) => setInterest(Math.min(onlyDigits(e.target.value), 99_999_999_999))} />
       <p className="cap-s" style={{ marginTop: 8, lineHeight: 1.55 }}>
-        세금을 뗀 뒤 손에 들어온 이자예요. 나머지 {won(Math.max(0, got - interest))}원을 넣은 원금으로 봐요.
+        세금을 뗀 뒤 손에 들어온 {josa(GAIN_WORD(acc.product_type), "이에요", "예요")}. 나머지 {won(Math.max(0, got - interest))}원을 {isRp(acc.product_type) ? "살 때 낸 돈" : "넣은 원금"}으로 봐요.
       </p>
 
       {res && (
         <div className="preview num">
-          <div className="plan-row"><span className="k">실제 이율</span><span className="v"><b>{rate(res.realRate)}</b></span></div>
+          <div className="plan-row"><span className="k">{isRp(acc.product_type) ? "연 환산 수익률" : "실제 이율"}</span><span className="v"><b>{rate(res.realRate)}</b></span></div>
           {res.statedRate > 0 && (
             <div className="plan-row"><span className="k">적어 둔 이율</span>
               <span className="v">{rate(res.statedRate)}{res.statedNet < res.statedRate - 0.005 ? ` (세금 떼면 ${rate(res.statedNet)})` : ""}</span>

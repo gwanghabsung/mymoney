@@ -4,7 +4,10 @@ import Link from "next/link";
 import { useState } from "react";
 import { saveAccount, saveGroup, useAccounts, useHoldings, useSettings, type AccountsData } from "@/lib/data";
 import { dateKey, josa, onlyDigits, won } from "@/lib/format";
-import { BASE_RATE_DEFAULT, PRODUCT_LABEL, PRODUCT_TYPES, TAX_NORMAL, maturityLabel, productPlan, productResult } from "@/lib/product";
+import {
+  BASE_RATE_DEFAULT, END_WORD, FINISH_WORD, GAIN_WORD, GOT_WORD, PRODUCT_LABEL, PRODUCT_TYPES, TAX_NORMAL,
+  isRp, maturityLabel, productPlan, productResult,
+} from "@/lib/product";
 import { USD_KRW_DEFAULT, holdingStat } from "@/lib/stock";
 import type { AssetGroup, ProductType } from "@/lib/types";
 import { Icon, IconTile, PICKABLE_COLORS, PICKABLE_ICONS } from "../Icon";
@@ -123,7 +126,7 @@ export function Assets() {
                 </span>
                 <span className={`v num${warn ? " danger" : ""}`}>
                   {won(shown)}원
-                  {plan && <small>만기 {won(plan.net)}원</small>}
+                  {plan && <small>{plan.open ? "지금 팔면" : "만기"} {won(plan.net)}원</small>}
                 </span>
               </button>
             );
@@ -199,7 +202,11 @@ function AccountForm({ groups, groupId, acc, onDone }: { groups: AssetGroup[]; g
   const [active, setActive] = useState(acc?.active !== false);
   const [hidden, setHidden] = useState(acc?.hidden ?? false);
 
-  const [ptype, setPtype] = useState<ProductType>(acc?.product_type ?? (group?.name === "채권" ? "bond" : group?.name === "예금" ? "deposit" : "saving"));
+  const guessType = (name: string): ProductType =>
+    /rp|알피/i.test(name) ? "rp" : name === "채권" ? "bond" : name === "예금" ? "deposit" : "saving";
+  const [ptype, setPtype] = useState<ProductType>(acc?.product_type ?? guessType(group?.name ?? ""));
+  // RP 임의형은 만기일이 없다
+  const [openEnded, setOpenEnded] = useState(acc?.open_ended ?? false);
   const [rate, setRate] = useState(acc?.rate_pct != null ? String(acc.rate_pct) : "");
   const [startedOn, setStartedOn] = useState(acc?.started_on ?? dateKey(new Date()));
   const [maturityOn, setMaturityOn] = useState(acc?.maturity_on ?? "");
@@ -217,9 +224,14 @@ function AccountForm({ groups, groupId, acc, onDone }: { groups: AssetGroup[]; g
   const toast = useToast();
   const gName = group?.name ?? "자산";
 
+  const openNow = isRp(ptype) && openEnded;
   const plan = product
     ? productPlan(
-        { product_type: ptype, rate_pct: Number(rate) || null, started_on: startedOn, maturity_on: maturityOn || null, monthly_amount: monthly || null, tax_pct: taxFree ? 0 : TAX_NORMAL },
+        {
+          product_type: ptype, rate_pct: Number(rate) || null, started_on: startedOn,
+          maturity_on: maturityOn || null, monthly_amount: monthly || null,
+          open_ended: openNow, tax_pct: taxFree ? 0 : TAX_NORMAL,
+        },
         amount,
       )
     : null;
@@ -235,10 +247,11 @@ function AccountForm({ groups, groupId, acc, onDone }: { groups: AssetGroup[]; g
       ...(product
         ? {
             product_type: ptype, rate_pct: Number(rate) || null, started_on: startedOn || null,
-            maturity_on: maturityOn || null, monthly_amount: ptype === "saving" ? monthly || null : null,
-            tax_pct: taxFree ? 0 : TAX_NORMAL,
+            maturity_on: openNow ? null : maturityOn || null,
+            monthly_amount: ptype === "saving" ? monthly || null : null,
+            open_ended: openNow, tax_pct: taxFree ? 0 : TAX_NORMAL,
           }
-        : { product_type: null, rate_pct: null, maturity_on: null, monthly_amount: null }),
+        : { product_type: null, rate_pct: null, maturity_on: null, monthly_amount: null, open_ended: false }),
     }));
     if (ok) { toast(acc ? "저장했어요" : `${josa(name.trim(), "을", "를")} 추가했어요`); onDone(); }
   }
@@ -247,8 +260,9 @@ function AccountForm({ groups, groupId, acc, onDone }: { groups: AssetGroup[]; g
   const result = closedAmount > 0 && closedInterest > 0
     ? productResult(
         {
-          product_type: ptype, rate_pct: Number(rate) || null, started_on: startedOn, maturity_on: maturityOn || null,
-          monthly_amount: ptype === "saving" ? monthly || null : null, tax_pct: taxFree ? 0 : TAX_NORMAL,
+          product_type: ptype, rate_pct: Number(rate) || null, started_on: startedOn,
+          maturity_on: openNow ? null : maturityOn || null,
+          monthly_amount: ptype === "saving" ? monthly || null : null, open_ended: openNow, tax_pct: taxFree ? 0 : TAX_NORMAL,
           closed_on: closedOn, closed_amount: closedAmount, closed_principal: closedAmount - closedInterest, closed_interest: closedInterest,
         },
         baseRate,
@@ -256,8 +270,8 @@ function AccountForm({ groups, groupId, acc, onDone }: { groups: AssetGroup[]; g
     : null;
 
   async function finish() {
-    if (!closedAmount) { toast("받은 돈을 적어 주세요"); return; }
-    if (closedInterest >= closedAmount) { toast("이자가 받은 돈보다 많아요"); return; }
+    if (!closedAmount) { toast(isRp(ptype) ? "판 금액을 적어 주세요" : "받은 돈을 적어 주세요"); return; }
+    if (closedInterest >= closedAmount) { toast(`${josa(GAIN_WORD(ptype), "이", "가")} ${GOT_WORD(ptype)}보다 많아요`); return; }
     const ok = await run(() => saveAccount({
       id: acc!.id, group_id: gid, name: name.trim(), closed_on: closedOn, closed_amount: closedAmount,
       closed_interest: closedInterest, closed_principal: closedAmount - closedInterest, hidden: true,
@@ -285,6 +299,18 @@ function AccountForm({ groups, groupId, acc, onDone }: { groups: AssetGroup[]; g
         <>
           <p className="lbl">어떤 상품인가요?</p>
           <Seg value={ptype} onChange={setPtype} options={PRODUCT_TYPES} />
+          {isRp(ptype) && (
+            <>
+              <p className="lbl">어떤 RP 인가요?</p>
+              <Seg value={openEnded ? "open" : "term"} onChange={(v) => setOpenEnded(v === "open")}
+                options={[["open", "임의형"], ["term", "만기형"]]} />
+              <p className="cap-s" style={{ marginTop: 8, lineHeight: 1.55 }}>
+                {openEnded
+                  ? "만기가 없어요. 아무 때나 팔 수 있고, 맡긴 날 수만큼 붙어요."
+                  : "만기일이 정해져 있어요. 그날까지 두면 약속한 이율을 받아요."}
+              </p>
+            </>
+          )}
         </>
       )}
 
@@ -304,16 +330,23 @@ function AccountForm({ groups, groupId, acc, onDone }: { groups: AssetGroup[]; g
                 onChange={(e) => setMonthly(Math.min(onlyDigits(e.target.value), 99_999_999))} />
             </>
           )}
-          <div className="kv-2">
-            <div>
-              <label className="lbl" htmlFor="acc-start">가입일</label>
+          {openNow ? (
+            <>
+              <label className="lbl" htmlFor="acc-start">산 날</label>
               <input id="acc-start" className="input" type="date" value={startedOn} onChange={(e) => setStartedOn(e.target.value)} />
+            </>
+          ) : (
+            <div className="kv-2">
+              <div>
+                <label className="lbl" htmlFor="acc-start">{isRp(ptype) ? "산 날" : "가입일"}</label>
+                <input id="acc-start" className="input" type="date" value={startedOn} onChange={(e) => setStartedOn(e.target.value)} />
+              </div>
+              <div>
+                <label className="lbl" htmlFor="acc-maturity">만기일</label>
+                <input id="acc-maturity" className="input" type="date" value={maturityOn} onChange={(e) => setMaturityOn(e.target.value)} />
+              </div>
             </div>
-            <div>
-              <label className="lbl" htmlFor="acc-maturity">만기일</label>
-              <input id="acc-maturity" className="input" type="date" value={maturityOn} onChange={(e) => setMaturityOn(e.target.value)} />
-            </div>
-          </div>
+          )}
           <label className="lbl" htmlFor="acc-rate">연 이율</label>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <input id="acc-rate" className="input num" inputMode="decimal" style={{ flex: 1 }} value={rate} placeholder="3.5"
@@ -326,16 +359,20 @@ function AccountForm({ groups, groupId, acc, onDone }: { groups: AssetGroup[]; g
 
           {plan ? (
             <div className="preview num">
-              <div className="plan-row"><span className="k">기간</span><span className="v">{plan.months}개월 · {maturityLabel(plan)}</span></div>
+              <div className="plan-row"><span className="k">{plan.open ? "맡긴 기간" : "기간"}</span>
+                <span className="v">{plan.open ? `${plan.months}개월째` : `${plan.months}개월 · ${maturityLabel(plan)}`}</span>
+              </div>
               <div className="plan-row"><span className="k">넣는 돈 모두</span><span className="v">{won(plan.principal)}원</span></div>
-              <div className="plan-row"><span className="k">이자</span><span className="v inc">+{won(plan.interest)}원</span></div>
+              <div className="plan-row"><span className="k">{plan.open ? `지금까지 붙은 ${GAIN_WORD(ptype)}` : GAIN_WORD(ptype)}</span><span className="v inc">+{won(plan.interest)}원</span></div>
               <div className="plan-row"><span className="k">세금</span><span className="v danger">-{won(plan.tax)}원</span></div>
               <div className="plan-row hi" style={{ borderTop: "1px solid var(--line)", marginTop: 4, paddingTop: 10 }}>
-                <span className="k">만기에 받는 돈</span><span className="v">{won(plan.net)}원</span>
+                <span className="k">{plan.open ? "지금 팔면 받는 돈" : "만기에 받는 돈"}</span><span className="v">{won(plan.net)}원</span>
               </div>
             </div>
           ) : (
-            <p className="cap-s" style={{ marginTop: 12, lineHeight: 1.55 }}>만기일과 연 이율을 적으면 만기에 받을 돈을 계산해 드려요.</p>
+            <p className="cap-s" style={{ marginTop: 12, lineHeight: 1.55 }}>
+              {openNow ? "산 날과 연 이율을 적으면 지금까지 붙은 돈을 계산해 드려요." : "만기일과 연 이율을 적으면 만기에 받을 돈을 계산해 드려요."}
+            </p>
           )}
         </>
       )}
@@ -374,28 +411,28 @@ function AccountForm({ groups, groupId, acc, onDone }: { groups: AssetGroup[]; g
                 setClosedAmount(acc.closed_amount ?? (plan ? Math.round(plan.net) : amount));
                 setClosedInterest(acc.closed_interest ?? (plan ? Math.round(plan.interest - plan.tax) : 0));
               }}>
-              만기·해지로 끝내기
+              {FINISH_WORD(ptype)}
             </button>
           ) : (
             <div className="preview">
-              <p className="cap" style={{ fontWeight: 600, color: "var(--ink)" }}>끝낸 상품으로 남겨요</p>
-              <label className="lbl" htmlFor="acc-closed-on">끝난 날</label>
+              <p className="cap" style={{ fontWeight: 600, color: "var(--ink)" }}>{isRp(ptype) ? "판 것으로 남겨요" : "끝낸 상품으로 남겨요"}</p>
+              <label className="lbl" htmlFor="acc-closed-on">{END_WORD(ptype)}</label>
               <input id="acc-closed-on" className="input" type="date" value={closedOn} onChange={(e) => setClosedOn(e.target.value)} style={{ background: "var(--surface)" }} />
-              <label className="lbl" htmlFor="acc-closed-amt">실제로 받은 돈</label>
+              <label className="lbl" htmlFor="acc-closed-amt">{isRp(ptype) ? "판 금액" : "실제로 받은 돈"}</label>
               <input id="acc-closed-amt" className="input num" inputMode="numeric" value={closedAmount ? won(closedAmount) : ""} placeholder="0"
                 style={{ background: "var(--surface)" }}
                 onChange={(e) => setClosedAmount(Math.min(onlyDigits(e.target.value), 99_999_999_999))} />
-              <label className="lbl" htmlFor="acc-closed-int">그중 실제로 받은 이자</label>
+              <label className="lbl" htmlFor="acc-closed-int">{isRp(ptype) ? "그중 매매 차익" : "그중 실제로 받은 이자"}</label>
               <input id="acc-closed-int" className="input num" inputMode="numeric" value={closedInterest ? won(closedInterest) : ""} placeholder="0"
                 style={{ background: "var(--surface)" }}
                 onChange={(e) => setClosedInterest(Math.min(onlyDigits(e.target.value), 99_999_999_999))} />
               <p className="cap-s" style={{ marginTop: 8, lineHeight: 1.55 }}>
-                세금을 뗀 뒤 손에 들어온 이자예요. 나머지 {won(Math.max(0, closedAmount - closedInterest))}원을 넣은 원금으로 봐요.
+                세금을 뗀 뒤 손에 들어온 {josa(GAIN_WORD(ptype), "이에요", "예요")}. 나머지 {won(Math.max(0, closedAmount - closedInterest))}원을 {isRp(ptype) ? "살 때 낸 돈" : "넣은 원금"}으로 봐요.
               </p>
 
               {result && (
                 <div className="preview num" style={{ background: "var(--surface)" }}>
-                  <div className="plan-row"><span className="k">실제 이율</span><span className="v"><b>연 {result.realRate.toFixed(2)}%</b></span></div>
+                  <div className="plan-row"><span className="k">{isRp(ptype) ? "연 환산 수익률" : "실제 이율"}</span><span className="v"><b>연 {result.realRate.toFixed(2)}%</b></span></div>
                   {result.statedRate > 0 && (
                     <div className="plan-row"><span className="k">적어 둔 이율</span>
                       <span className="v">연 {result.statedRate}%
@@ -411,11 +448,11 @@ function AccountForm({ groups, groupId, acc, onDone }: { groups: AssetGroup[]; g
               )}
 
               <p className="cap-s" style={{ marginTop: 10, lineHeight: 1.55 }}>
-                받은 돈을 통장으로 옮긴 이체를 먼저 기록한 뒤 눌러 주세요. 이 상품은 목록에서 빠지고 상품 기록에 남아요.
+                {isRp(ptype) ? "판 돈" : "받은 돈"}을 통장으로 옮긴 이체를 먼저 기록한 뒤 눌러 주세요. 이 상품은 목록에서 빠지고 상품 기록에 남아요.
               </p>
               <div className="duo-btn" style={{ marginTop: 12 }}>
                 <button type="button" className="btn l soft" onClick={() => setClosing(false)}>그만두기</button>
-                <button type="button" className="btn l primary" onClick={finish} disabled={busy}>끝낸 것으로 남기기</button>
+                <button type="button" className="btn l primary" onClick={finish} disabled={busy}>{isRp(ptype) ? "판 것으로 남기기" : "끝낸 것으로 남기기"}</button>
               </div>
             </div>
           )}
