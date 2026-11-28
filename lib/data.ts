@@ -2,6 +2,7 @@
 
 import useSWR, { mutate } from "swr";
 import { useReady } from "./ready";
+import { callApi } from "./push-client";
 import { sb } from "./supabase";
 import { addMonths, monthStart } from "./format";
 import type { Account, AssetGroup, Budget, Category, Total, Tx, TxInput } from "./types";
@@ -82,6 +83,24 @@ export function useTotals(fromMonth: string, toMonthExclusive: string) {
   );
 }
 
+export type Settings = {
+  budget_alerts: boolean;
+  thresholds: number[];
+  nightly_reminder: boolean;
+  reminder_hour: number;
+};
+
+export function useSettings() {
+  return useData(["settings"], () => must<Settings | null>(sb().from("settings").select("budget_alerts, thresholds, nightly_reminder, reminder_hour").maybeSingle()));
+}
+
+/** 바로 화면에 반영하고 저장한다 */
+export async function saveSettings(patch: Partial<Settings>) {
+  await mutate(["settings"], (cur: Settings | null | undefined) => (cur ? { ...cur, ...patch } : cur), { revalidate: false });
+  await must(sb().from("settings").upsert(patch, { onConflict: "user_id" }).select());
+  await mutate(["settings"]);
+}
+
 export function useInboxCount() {
   return useData(["inbox-count"], async () => {
     const { count, error } = await sb().from("inbox_items").select("id", { count: "exact", head: true }).eq("status", "pending");
@@ -100,6 +119,8 @@ export async function saveTx(input: TxInput) {
   if (id) await must(sb().from("transactions").update(row).eq("id", id).select());
   else await must(sb().from("transactions").insert(row).select());
   await refreshMoney();
+  // 지출이면 서버가 예산 단계(50·75·90%)를 확인하고 필요하면 알림을 보낸다. 실패해도 기록에는 영향 없음
+  if (row.kind === "expense") callApi("/api/push/budget").catch((e) => console.warn("budget alert", e));
 }
 
 export async function deleteTx(id: string) {

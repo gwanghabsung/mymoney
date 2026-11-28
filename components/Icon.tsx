@@ -1,14 +1,14 @@
 import {
-  ArrowDown, ArrowLeftRight, ArrowUp, Banknote, BookOpen, Building2, Bus, Car, ChartPie, Check, ChevronDown,
+  ArrowDown, ArrowLeftRight, ArrowUp, Banknote, Bell, BellRing, BookOpen, Building2, Bus, Car, ChartPie, Check, ChevronDown,
   ChevronLeft, ChevronRight, CircleCheck, Coffee, Coins, Dumbbell, Ellipsis, FolderPlus, Gamepad2, Gift, GraduationCap,
-  HeartPulse, House, Inbox, Landmark, List, LogOut, Package, PawPrint, Pencil, PiggyBank, Pill, Plane, Plus, Receipt,
-  Repeat, ScrollText, Search, Settings, Shapes, Shirt, ShoppingBasket, Smartphone, Sparkles, Target, Trash2,
+  HeartPulse, House, Inbox, Landmark, List, LogOut, MoonStar, Package, PawPrint, Pencil, PiggyBank, Pill, Plane, Plus, Receipt,
+  Repeat, ScrollText, Search, Settings, Shapes, Share, Shirt, ShoppingBasket, Smartphone, Sparkles, Target, Trash2,
   TrendingUp, Utensils, Wallet, Wifi, Wine, X, Zap, type LucideIcon,
 } from "lucide-react";
 
 /** DB 에 저장하는 아이콘 이름 -> 컴포넌트. 카테고리 아이콘 고르기에 쓰는 목록도 여기서. */
 const MAP: Record<string, LucideIcon> = {
-  "arrow-down": ArrowDown, "arrow-up": ArrowUp, "arrow-left-right": ArrowLeftRight, banknote: Banknote, "book-open": BookOpen,
+  "arrow-down": ArrowDown, bell: Bell, "bell-ring": BellRing, "moon-star": MoonStar, share: Share, "arrow-up": ArrowUp, "arrow-left-right": ArrowLeftRight, banknote: Banknote, "book-open": BookOpen,
   "building-2": Building2, bus: Bus, car: Car, "chart-pie": ChartPie, check: Check, "chevron-down": ChevronDown,
   "chevron-left": ChevronLeft, "chevron-right": ChevronRight, "circle-check": CircleCheck, coffee: Coffee, coins: Coins,
   dumbbell: Dumbbell, ellipsis: Ellipsis, "folder-plus": FolderPlus, "gamepad-2": Gamepad2, gift: Gift,

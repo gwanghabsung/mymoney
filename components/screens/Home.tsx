@@ -5,6 +5,7 @@ import { useState } from "react";
 import { topOf, useBudgets, useCategories, useInboxCount, useMonthTx } from "@/lib/data";
 import { dateKey, daysInMonth, monthKey, monthLabel, won } from "@/lib/format";
 import { Icon, IconTile } from "../Icon";
+import { InstallHint } from "../InstallHint";
 import { MonthNav } from "../MonthNav";
 import { TxRow } from "../TxList";
 import { useOpenTx } from "../TxSheet";
@@ -102,6 +103,8 @@ export function Home() {
           )}
         </section>
       )}
+
+      <InstallHint />
 
       {!!inbox && (
         <Link href="/inbox" className="notice">

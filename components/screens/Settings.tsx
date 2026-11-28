@@ -6,6 +6,7 @@ import { useBudgets, useCategories } from "@/lib/data";
 import { monthKey, monthLabel, won } from "@/lib/format";
 import { sb } from "@/lib/supabase";
 import { Icon, IconTile } from "../Icon";
+import { NotifySettings } from "./NotifySettings";
 
 export function BackBar({ title, href, right }: { title: string; href?: string; right?: React.ReactNode }) {
   const router = useRouter();
@@ -50,13 +51,7 @@ export function Settings() {
           <span className="main"><span className="t">정기지출</span><span className="s">다음 단계에서 열려요</span></span>
         </div>
       </div>
-      <p className="set-title">알림</p>
-      <div className="set">
-        <div className="row" aria-disabled>
-          <IconTile name="sparkles" color="#a86500" small />
-          <span className="main"><span className="t">예산 알림 · 밤 기록 알림</span><span className="s">홈 화면에 설치하고 푸시를 켜는 단계에서 열려요</span></span>
-        </div>
-      </div>
+      <NotifySettings />
       <p className="set-title">계정</p>
       <div className="set">
         <button type="button" className="row" onClick={() => sb().auth.signOut()}>

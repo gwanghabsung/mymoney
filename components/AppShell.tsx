@@ -5,6 +5,7 @@ import type { Session } from "@supabase/supabase-js";
 import { SWRConfig, mutate } from "swr";
 import { ReadyContext } from "@/lib/ready";
 import { sb } from "@/lib/supabase";
+import { registerSW } from "@/lib/push-client";
 import { ToastProvider } from "./ui";
 import { TxSheetProvider } from "./TxSheet";
 import { TabBar } from "./TabBar";
@@ -17,6 +18,9 @@ import { Login } from "./Login";
 export function AppShell({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [seededFor, setSeededFor] = useState<string | null>(null);
+
+  // 알림을 받으려면 서비스 워커가 있어야 한다 (설치형 앱에서 푸시 수신)
+  useEffect(() => { registerSW(); }, []);
 
   useEffect(() => {
     const auth = sb().auth;
