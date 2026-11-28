@@ -98,7 +98,7 @@ export function Dividend() {
           <section className="card">
             <p className="cap num">목표 월 배당 {won(targetMonthly)}원</p>
             <div className="goal-ring">
-              <div className="ring">
+              <div className="dial">
                 <svg viewBox="0 0 42 42" role="img" aria-label={`목표의 ${Math.round(progress)}%`}>
                   <circle cx="21" cy="21" r="17" fill="none" style={{ stroke: "var(--fill-2)" }} strokeWidth="5" />
                   <circle cx="21" cy="21" r="17" fill="none" style={{ stroke: "var(--gold)" }} strokeWidth="5" strokeLinecap="round"

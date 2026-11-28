@@ -349,9 +349,10 @@ button:disabled { opacity: .38; cursor: default; }
 
 /* ───────── 배당 ───────── */
 .goal-ring { display: flex; align-items: center; gap: 18px; margin-top: 14px; }
-.ring { width: 96px; height: 96px; flex: none; position: relative; }
-.ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
-.ring b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 20px; font-weight: 700; }
+/* 이름을 dial 로 둔다. ring 은 Tailwind 가 쓰는 이름이라 테두리가 생긴다 */
+.dial { width: 96px; height: 96px; flex: none; position: relative; }
+.dial svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.dial b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 20px; font-weight: 700; }
 .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
 .tile { background: var(--surface); border-radius: 20px; padding: 16px; box-shadow: var(--shadow-sm); min-width: 0; }
 .tile span { font-size: 13px; color: var(--ink2); font-weight: 500; }
