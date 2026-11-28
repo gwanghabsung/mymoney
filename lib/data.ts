@@ -4,6 +4,7 @@ import useSWR, { mutate } from "swr";
 import { useReady } from "./ready";
 import { callApi } from "./push-client";
 import { sb } from "./supabase";
+import { holdingStat } from "./stock";
 import { addMonths, monthStart } from "./format";
 import type { RecurringRule } from "./recurring";
 import type { Account, AssetGroup, Budget, Category, DividendGoal, Holding, Report, Total, Trade, Tx, TxInput } from "./types";
@@ -265,10 +266,20 @@ export type Settings = {
   base_rate_pct: number;
   /** 달러 종목을 원으로 바꿀 환율 */
   usd_krw: number;
+  /** 마이페이지 */
+  nickname: string | null;
+  birth_year: number | null;
+  goal_amount: number;
+  goal_label: string | null;
+  monthly_income: number;
+  joined_on: string;
 };
 
 export function useSettings() {
-  return useData(["settings"], () => must<Settings | null>(sb().from("settings").select("budget_alerts, thresholds, nightly_reminder, reminder_hour, inbox_alert, report_alert, webhook_token, base_rate_pct, usd_krw").maybeSingle()));
+  return useData(["settings"], () => must<Settings | null>(sb().from("settings").select(
+      "budget_alerts, thresholds, nightly_reminder, reminder_hour, inbox_alert, report_alert, webhook_token, base_rate_pct, usd_krw,"
+      + " nickname, birth_year, goal_amount, goal_label, monthly_income, joined_on",
+    ).maybeSingle()));
 }
 
 /** 바로 화면에 반영하고 저장한다 */
@@ -418,6 +429,24 @@ export async function deleteHolding(id: string) {
 }
 
 // ───────── 계산 도우미 ─────────
+
+/** 순자산 = 살아 있는 계좌 잔액(빚은 마이너스) + 종목 그룹에 적어 둔 평가금액 */
+export function netWorthOf(data: AccountsData | undefined, holdings: Holding[] | undefined, usdKrw: number) {
+  if (!data) return 0;
+  const stockGroups = new Set(data.groups.filter((g) => g.is_stock).map((g) => g.id));
+  const accounts = data.accounts.filter((a) => !a.hidden && !a.closed_on).reduce((s, a) => s + a.balance, 0);
+  const stocks = (holdings ?? [])
+    .filter((h) => !h.hidden && h.group_id && stockGroups.has(h.group_id))
+    .reduce((s, h) => s + holdingStat(h, 0, usdKrw).value, 0);
+  return accounts + stocks;
+}
+
+/** 매달 또박또박 넣는 돈 = 굴리는 적립식 상품의 월 납입액 합계 */
+export const monthlySavingOf = (data: AccountsData | undefined) =>
+  (data?.accounts ?? [])
+    .filter((a) => !a.hidden && !a.closed_on && a.product_type === "saving")
+    .reduce((s, a) => s + Number(a.monthly_amount ?? 0), 0);
+
 
 /** 세부 카테고리 id -> 큰 카테고리 id */
 export function topOf(cats: Category[] | undefined, id: string | null) {

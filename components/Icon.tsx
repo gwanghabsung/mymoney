@@ -6,7 +6,7 @@ import {
   IceCreamCone, Inbox, Lamp, Landmark, Leaf, Link2, List, LogOut, Luggage, Martini, MessageSquare, MoonStar, Mountain, Music, Package, Palette,
   PawPrint, Pencil, PiggyBank, Pill, Pizza, Plane, Plus, Popcorn, Receipt, Repeat, Salad, Sandwich, Scissors, ScrollText, Search, Settings, Shapes,
   Share, Shirt, ShoppingBasket, ShoppingCart, Smartphone, Sofa, Soup, Sparkles, Sprout, Star, Stethoscope, Store, Syringe, Target, Tent, Ticket,
-  TrainFront, Trash2, TreePine, TrendingUp, Trophy, Users, Utensils, Vault, Wallet, WashingMachine, Wifi, Wine, X, Zap, type LucideIcon,
+  TrainFront, Trash2, TreePine, TrendingUp, Trophy, User, Users, Utensils, Vault, Wallet, WashingMachine, Wifi, Wine, X, Zap, type LucideIcon,
 } from "lucide-react";
 
 /** DB 에 저장하는 아이콘 이름 -> 컴포넌트. 카테고리 아이콘 고르기에 쓰는 목록도 여기서. */
@@ -19,7 +19,7 @@ const MAP: Record<string, LucideIcon> = {
   "log-out": LogOut, package: Package, "paw-print": PawPrint, pencil: Pencil, "piggy-bank": PiggyBank, pill: Pill,
   plane: Plane, plus: Plus, receipt: Receipt, repeat: Repeat, "scroll-text": ScrollText, search: Search,
   settings: Settings, shapes: Shapes, shirt: Shirt, "shopping-basket": ShoppingBasket, smartphone: Smartphone,
-  sparkles: Sparkles, target: Target, "trash-2": Trash2, "trending-up": TrendingUp, utensils: Utensils, wallet: Wallet,
+  sparkles: Sparkles, target: Target, "trash-2": Trash2, user: User, "trending-up": TrendingUp, utensils: Utensils, wallet: Wallet,
   wifi: Wifi, wine: Wine, x: X, zap: Zap,
   // 더 고를 수 있게 넓힌 것들
   apple: Apple, baby: Baby, bandage: Bandage, bath: Bath, bed: Bed, beer: Beer, bike: Bike, bitcoin: Bitcoin, briefcase: Briefcase,

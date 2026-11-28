@@ -42,7 +42,8 @@ export function TxRow({ tx }: { tx: Tx }) {
         <span className="t">{d.title}</span>
         <span className="s">{d.sub}</span>
       </span>
-      <span className={`amt num${tx.kind === "income" ? " inc" : ""}`} style={tx.kind === "transfer" ? { color: "var(--ink3)" } : undefined}>
+      <span className={`amt num${tx.kind === "income" ? " inc" : tx.kind === "expense" ? " danger" : ""}`}
+        style={tx.kind === "transfer" ? { color: "var(--ink3)" } : undefined}>
         {sign}{won(tx.amount)}원
         <small>{hhmm(new Date(tx.occurred_at))}</small>
       </span>

@@ -88,6 +88,7 @@ function Side({ path }: { path: string | null }) {
       </nav>
       <nav className="side-links side-foot">
         <Link href="/inbox" className={`side-link${isOn(path, "/inbox") ? " on" : ""}`}><Icon name="inbox" />자동기록</Link>
+        <Link href="/me" className={`side-link${isOn(path, "/me") ? " on" : ""}`}><Icon name="user" />마이페이지</Link>
         <Link href="/settings" className={`side-link${isOn(path, "/settings") ? " on" : ""}`}><Icon name="settings" />설정</Link>
       </nav>
     </aside>

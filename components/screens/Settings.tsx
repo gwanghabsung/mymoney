@@ -37,6 +37,14 @@ export function Settings() {
   return (
     <main className="page">
       <BackBar title="설정" href="/" />
+      <p className="set-title">나</p>
+      <div className="set">
+        <Link className="row" href="/me">
+          <IconTile name="user" color="#1e3a64" small />
+          <span className="main"><span className="t">마이페이지</span><span className="s">닉네임 · 목표 금액 · 저축 비율</span></span>
+          <Icon name="chevron-right" className="chev" />
+        </Link>
+      </div>
       <p className="set-title">기록</p>
       <div className="set">
         <Link className="row" href="/settings/budget">

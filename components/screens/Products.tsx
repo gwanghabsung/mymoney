@@ -4,9 +4,10 @@ import { useState } from "react";
 import { saveAccount, saveSettings, useAccounts, useSettings, type AccountsData } from "@/lib/data";
 import { dateKey, josa, onlyDigits, won } from "@/lib/format";
 import {
-  BASE_RATE_DEFAULT, END_WORD, GAIN_WORD, GOT_WORD, PRODUCT_LABEL, baseInterestOf, dateLabel, isRp, maturityLabel,
-  productPlan, productResult,
+  BASE_RATE_DEFAULT, END_WORD, GAIN_WORD, GOT_WORD, PRODUCT_LABEL, PRODUCT_TYPES, baseInterestOf, dateLabel, isRp,
+  maturityLabel, productPlan, productResult,
 } from "@/lib/product";
+import type { ProductType } from "@/lib/types";
 import { IconTile } from "../Icon";
 import { Bar, Sheet, Skeleton, useBusy, useToast } from "../ui";
 import { BackBar } from "./Settings";
@@ -17,6 +18,7 @@ const rate = (v: number) => `연 ${v.toFixed(2)}%`;
 export function Products() {
   const { data } = useAccounts();
   const [fixing, setFixing] = useState<AccountsData["accounts"][number] | null>(null);
+  const [only, setOnly] = useState<ProductType | null>(null);
   const { data: s } = useSettings();
   const base = Number(s?.base_rate_pct ?? BASE_RATE_DEFAULT);
 
@@ -26,12 +28,24 @@ export function Products() {
   const groupOf = (id: string) => productGroups.find((g) => g.id === id);
   const mine = data.accounts.filter((a) => groupOf(a.group_id));
 
-  const live = mine.filter((a) => !a.closed_on && !a.hidden)
+  // 종류로 걸러 본다. 합계도 거른 것만 센다
+  const kept = only ? mine.filter((a) => a.product_type === only) : mine;
+  const counts = PRODUCT_TYPES.map(([t, label]) => ({ t, label, n: mine.filter((a) => a.product_type === t).length }))
+    .filter((x) => x.n > 0);
+
+  const live = kept.filter((a) => !a.closed_on && !a.hidden)
     .map((a) => ({ a, plan: productPlan(a, a.balance) }))
     .sort((x, y) => (x.a.maturity_on ?? "9999").localeCompare(y.a.maturity_on ?? "9999"));
-  const done = mine.filter((a) => a.closed_on)
+  const done = kept.filter((a) => a.closed_on)
     .map((a) => ({ a, res: productResult(a, base) }))
     .sort((x, y) => (y.a.closed_on ?? "").localeCompare(x.a.closed_on ?? ""));
+
+  // 매달 또박또박 나가는 돈 (적립식 상품의 월 납입액)
+  const monthly = live.filter((x) => x.a.product_type === "saving")
+    .map((x) => ({ a: x.a, amount: Number(x.a.monthly_amount ?? 0) }))
+    .filter((x) => x.amount > 0)
+    .sort((x, y) => y.amount - x.amount);
+  const monthlySum = monthly.reduce((t, x) => t + x.amount, 0);
 
   const nowSum = live.reduce((t, x) => t + x.a.balance, 0);
   const netSum = live.reduce((t, x) => t + (x.plan?.net ?? x.a.balance), 0);
@@ -45,10 +59,27 @@ export function Products() {
     <main className="page wide">
       <BackBar title="상품 기록" href="/assets" />
 
+      {counts.length > 1 && (
+        <div className="chips wrap" style={{ marginBottom: 14 }}>
+          <button type="button" className={`chip soft${only === null ? " on" : ""}`} aria-pressed={only === null}
+            onClick={() => setOnly(null)}>전체 {mine.length}</button>
+          {counts.map((x) => (
+            <button key={x.t} type="button" className={`chip soft${only === x.t ? " on" : ""}`} aria-pressed={only === x.t}
+              onClick={() => setOnly(only === x.t ? null : x.t)}>{x.label} {x.n}</button>
+          ))}
+        </div>
+      )}
+
       {mine.length === 0 ? (
         <section className="card">
           <p className="empty" style={{ padding: "32px 8px", lineHeight: 1.7 }}>
             아직 상품이 없어요.<br />자산 탭에서 예금·적금·채권 그룹에 상품을 추가해 보세요.
+          </p>
+        </section>
+      ) : kept.length === 0 ? (
+        <section className="card">
+          <p className="empty" style={{ padding: "32px 8px", lineHeight: 1.7 }}>
+            {only ? PRODUCT_LABEL[only] : ""} 상품이 없어요.
           </p>
         </section>
       ) : (
@@ -79,6 +110,22 @@ export function Products() {
                 </>
               )}
             </section>
+
+            {monthlySum > 0 && (
+              <section className="card">
+                <p className="cap">매달 상품으로 나가는 돈</p>
+                <p className="big num">{won(monthlySum)}원</p>
+                <p className="cap-s" style={{ marginTop: 8, lineHeight: 1.6 }}>
+                  적금 {monthly.length}개에 또박또박 넣는 돈이에요. 1년이면 {won(monthlySum * 12)}원이고요.
+                </p>
+                <div className="hr" style={{ margin: "16px 0 6px" }} />
+                {monthly.map((x) => (
+                  <div key={x.a.id} className="plan-row num">
+                    <span className="k">{x.a.name}</span><span className="v">{won(x.amount)}원</span>
+                  </div>
+                ))}
+              </section>
+            )}
 
             {live.length > 0 && (
               <>

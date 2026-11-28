@@ -32,7 +32,7 @@ export function ListScreen() {
       <Seg value={view} onChange={setView} options={[["cal", "달력"], ["list", "리스트"]]} />
       <div className="sum-strip num">
         <span>수입 <b className="inc">{won(income)}원</b></span>
-        <span>지출 <b>{won(spent)}원</b></span>
+        <span>지출 <b className="exp">{won(spent)}원</b></span>
       </div>
 
       {!txs ? <Skeleton h={360} /> : view === "cal" ? (

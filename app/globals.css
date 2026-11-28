@@ -239,6 +239,7 @@ button:disabled { opacity: .38; cursor: default; }
 /* ───────── 달력 ───────── */
 .sum-strip { display: flex; gap: 16px; margin: 12px 4px 14px; font-size: 14px; color: var(--ink2); }
 .sum-strip b { font-weight: 700; color: var(--ink); }
+.sum-strip b.exp { color: var(--danger); }
 .cal { background: var(--surface); border-radius: 24px; padding: 14px 10px 10px; box-shadow: var(--shadow-sm); }
 .cal-w, .cal-g { display: grid; grid-template-columns: repeat(7, 1fr); }
 .cal-w span { text-align: center; font-size: 12px; color: var(--ink3); font-weight: 500; padding-bottom: 8px; }
@@ -246,7 +247,7 @@ button:disabled { opacity: .38; cursor: default; }
 .cal-d { height: 58px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; padding-top: 5px; gap: 1px; min-width: 0; }
 .cal-d .d { font-size: 14px; font-weight: 600; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 13px; }
 .cal-d .e, .cal-d .i { font-size: 10px; font-weight: 600; letter-spacing: -.04em; font-variant-numeric: tabular-nums; line-height: 1.25; }
-.cal-d .e { color: var(--ink2); } .cal-d .i { color: var(--income); }
+.cal-d .e { color: var(--danger); } .cal-d .i { color: var(--income); }
 .cal-d.sun .d { color: var(--danger); }
 .cal-d.today .d { background: var(--ink); color: var(--surface); }
 .cal-d.sel { background: var(--brand-soft); }
@@ -368,6 +369,20 @@ button:disabled { opacity: .38; cursor: default; }
 .mbars i.cur { background: var(--gold); }
 .mlab { display: flex; gap: 6px; margin-top: 6px; }
 .mlab span { flex: 1; text-align: center; font-size: 10px; color: var(--ink3); }
+
+/* 마이페이지 */
+.me-hero { display: flex; align-items: center; gap: 14px; }
+.me-hero .me-name { font-size: 20px; font-weight: 700; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.me-hero > .btn { flex: none; margin-left: auto; }
+
+/* 수입을 예산·저축·남는 돈으로 가른 띠 */
+.split { display: flex; gap: 3px; height: 12px; border-radius: 6px; overflow: hidden; background: var(--fill-2); }
+.split i { display: block; border-radius: 6px; min-width: 0; transition: width .3s var(--ease-out); }
+.split .b { background: var(--brand); } .split .s { background: var(--gold); } .split .r { background: var(--fill-2); }
+.split-key { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; font-size: 13px; color: var(--ink2); }
+.split-key span { display: inline-flex; align-items: center; gap: 6px; }
+.split-key i { width: 8px; height: 8px; border-radius: 3px; }
+.split-key .b { background: var(--brand); } .split-key .s { background: var(--gold); } .split-key .r { background: var(--line); }
 
 /* 끌어서 순서 바꾸기 */
 .sortable { position: relative; }
