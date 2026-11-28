@@ -10,11 +10,20 @@ import { Skeleton, useBusy, useToast } from "../ui";
 import { BackBar } from "./Settings";
 
 export function BudgetEdit() {
-  const [month, setMonth] = useState(monthKey(new Date()));
+  const thisMonth = monthKey(new Date());
+  const [month, setMonth] = useState(thisMonth);
+  const next = addMonths(thisMonth, 1);
   return (
     <main className="page">
       <BackBar title="예산" />
-      <div className="topbar" style={{ marginTop: -8 }}><MonthNav month={month} onChange={setMonth} /></div>
+      <div className="topbar" style={{ marginTop: -8 }}>
+        <MonthNav month={month} onChange={setMonth} max={next} />
+      </div>
+      {month === next && (
+        <p className="cap-s center" style={{ marginBottom: 12, lineHeight: 1.6 }}>
+          다음 달 예산을 미리 정해 두는 거예요. 1일이 되면 이 예산으로 시작해요.
+        </p>
+      )}
       <BudgetForm key={month} month={month} />
     </main>
   );
@@ -51,7 +60,9 @@ function BudgetForm({ month }: { month: string }) {
       <section className="card">
         <p className="cap">{monthLabel(month)} 예산 합계</p>
         <p className="big num">{won(total)}원</p>
-        <button type="button" className="btn m tint" style={{ marginTop: 12 }} onClick={copyPrev}>지난달 예산 불러오기</button>
+        <button type="button" className="btn m tint" style={{ marginTop: 12 }} onClick={copyPrev}>
+          {monthLabel(addMonths(month, -1))} 예산 불러오기
+        </button>
       </section>
       <section className="set">
         {tops.map((c) => (

@@ -73,10 +73,17 @@ function TxForm({ args, onDone }: { args: OpenArgs; onDone: () => void }) {
 
   // 숨긴 것과 끝낸 상품은 빼고, 안 쓰는 통장은 뒤로 미룬다
   const selectable = (acc?.accounts ?? []).filter((a) => (!a.hidden && !a.closed_on) || a.id === account || a.id === toAccount);
-  const inUse = selectable.filter((a) => a.active !== false);
-  const preferred = inUse.length ? inUse : selectable;
+  // 예·적금·채권·RP 와 증권 계좌로는 돈을 쓸 수 없다 (옮기기만 된다). 지출에서는 뺀다
+  const spendable = selectable.filter((a) => {
+    if (a.id === account) return true;
+    const g = acc?.groups.find((x) => x.id === a.group_id);
+    return !g?.is_product && !g?.is_stock;
+  });
+  const payable = kind === "expense" && spendable.length ? spendable : selectable;
+  const inUse = payable.filter((a) => a.active !== false);
+  const preferred = inUse.length ? inUse : payable;
   const fallbackAccount = readLast(kind) ?? preferred[0]?.id ?? null;
-  const accountId = account ?? (selectable.some((a) => a.id === fallbackAccount) ? fallbackAccount : preferred[0]?.id ?? null);
+  const accountId = account ?? (payable.some((a) => a.id === fallbackAccount) ? fallbackAccount : preferred[0]?.id ?? null);
   const toAccountId = toAccount ?? preferred.find((a) => a.id !== accountId)?.id ?? null;
 
   const catKind = kind === "income" ? "income" : "expense";
@@ -180,7 +187,7 @@ function TxForm({ args, onDone }: { args: OpenArgs; onDone: () => void }) {
         <label className="k" htmlFor="tx-date">날짜</label>
         <span className="v"><input id="tx-date" type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} /></span>
       </div>
-      <AccountRow id="tx-acc" label={kind === "transfer" ? "보내는 곳" : kind === "income" ? "들어온 곳" : "결제수단"} value={accountId} onChange={setAccount} list={selectable} acc={acc} />
+      <AccountRow id="tx-acc" label={kind === "transfer" ? "보내는 곳" : kind === "income" ? "들어온 곳" : "결제수단"} value={accountId} onChange={setAccount} list={payable} acc={acc} />
       {kind === "transfer" && <AccountRow id="tx-to" label="받는 곳" value={toAccountId} onChange={setToAccount} list={selectable} acc={acc} />}
       <div className="kv" style={{ marginBottom: 16 }}>
         <label className="k" htmlFor="tx-memo">메모</label>

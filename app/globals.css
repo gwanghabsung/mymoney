@@ -218,6 +218,8 @@ button:disabled { opacity: .38; cursor: default; }
 .kv .k { color: var(--ink2); flex: none; }
 .kv .v { font-weight: 600; display: flex; align-items: center; gap: 8px; justify-content: flex-end; min-width: 0; }
 .kv input, .kv select { border: 0; background: none; font-weight: 600; text-align: right; outline: none; min-width: 0; }
+/* 펼친 목록은 왼쪽 정렬 (닫혀 있을 때는 오른쪽에 붙은 채로) */
+.kv select option, .kv select optgroup { text-align: left; }
 .kv select { appearance: none; -webkit-appearance: none; padding-right: 2px; direction: rtl; }
 .kv input[type="text"] { width: 100%; }
 .kv input::placeholder { color: var(--ink3); font-weight: 500; }
