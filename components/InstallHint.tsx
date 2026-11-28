@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { isIOS, isStandalone } from "@/lib/push-client";
 import { Icon, IconTile } from "./Icon";
 
@@ -8,14 +8,11 @@ const KEY = "install-hint-closed";
 
 /** 아이폰 사파리로 열었을 때만 홈 화면에 추가하는 법을 한 번 알려 준다 */
 export function InstallHint() {
-  const [show, setShow] = useState(false);
-  useEffect(() => {
-    let closed = false;
-    try { closed = localStorage.getItem(KEY) === "1"; } catch { /* 저장소를 못 써도 보여 주기만 함 */ }
-    // 기기 정보는 화면이 뜬 뒤에야 알 수 있어서 여기서 정한다
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setShow(isIOS() && !isStandalone() && !closed);
-  }, []);
+  // 이 화면은 브라우저에서만 그려서 기기 정보를 바로 읽어도 된다
+  const [show, setShow] = useState(() => {
+    try { if (localStorage.getItem(KEY) === "1") return false; } catch { /* 저장소를 못 써도 보여 주기만 함 */ }
+    return isIOS() && !isStandalone();
+  });
   if (!show) return null;
   const close = () => {
     setShow(false);

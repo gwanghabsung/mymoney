@@ -9,6 +9,7 @@
    - `0001_init.sql` 표와 RLS
    - `0002_grants.sql` 로그인한 사용자에게 표 권한 (이게 없으면 화면이 계속 로딩돼요)
    - `0003_cron.sql` 밤 기록 알림 예약 (아래 "알림 켜기" 참고. 나중에 해도 돼요)
+   - `0004_debt_dividend.sql` 자산에 부채, 배당 목표 설정
 3. **Authentication > Sign In / Providers > Email**
    - "Confirm email"을 끄면 가입 바로 로그인돼요. 켜 두면 메일 확인 후 로그인.
 4. **Project Settings > API Keys**에서 URL과 Publishable key(또는 anon key)를 복사해 `.env.local`에 넣기. 형식은 [.env.example](.env.example).
@@ -56,6 +57,10 @@ npx web-push generate-vapid-keys
 - 알림을 한 번 막으면 앱에서 다시 못 켜요. 아이폰 **설정 > 알림 > 가계부**에서 허용으로 바꿔야 해요.
 - 알림은 기기마다 따로 켜요. 폰과 컴퓨터 둘 다 켜면 둘 다 와요.
 
+## 업데이트 기록
+
+새 기능을 올릴 때마다 [lib/changelog.ts](lib/changelog.ts) 맨 위에 날짜와 요약을 한 칸 더해요. 앱의 **설정 > 업데이트 기록**에서 바로 볼 수 있어요.
+
 ## 보안 메모
 
 - 브라우저에 들어가는 키(`NEXT_PUBLIC_*`)는 공개돼도 되는 키예요. 데이터는 모든 표에 켠 RLS(내 `user_id` 행만)가 지켜요.
@@ -68,6 +73,7 @@ npx web-push generate-vapid-keys
 - [x] 3단계: 예산, 홈
 - [x] 4단계: 통계(월간·연간 꺾은선·카테고리 상세), 자산 탭 기본 / PC 화면
 - [x] 5단계: PWA 설치 + 푸시(밤 기록 알림, 예산 50·75·90%)
+- [x] 8단계: 배당 탭 / 자산에 부채 / 화면 밝기 / 카테고리 순서·세부 지우기
 - [ ] 6단계: 정기지출
 - [ ] 7단계: 자동기록(붙여넣기, 아이폰 단축어 문자)
 - [ ] 8단계: 배당 탭
@@ -83,6 +89,7 @@ components/          공통 부품(입력 시트, 탭 바·PC 메뉴, 그래프,
 components/screens/  화면별 코드
 lib/                 Supabase 연결, 데이터 읽기·쓰기, 숫자·날짜 표시
 lib/server/          서버 전용(비밀 키를 다룸)
+lib/changelog.ts     업데이트 기록 (새 기능을 올릴 때마다 맨 위에 한 칸 더하기)
 public/sw.js         알림을 받아 띄우는 서비스 워커
 supabase/migrations/ DB SQL
 design/              디자인 시안

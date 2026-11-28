@@ -5,14 +5,14 @@ import { useReady } from "./ready";
 import { callApi } from "./push-client";
 import { sb } from "./supabase";
 import { addMonths, monthStart } from "./format";
-import type { Account, AssetGroup, Budget, Category, Total, Tx, TxInput } from "./types";
+import type { Account, AssetGroup, Budget, Category, DividendGoal, Total, Tx, TxInput } from "./types";
 
 // ───────── 읽기 ─────────
 
 /** 로그인 준비가 끝나기 전에는 요청하지 않는 useSWR */
-function useData<T>(key: unknown[], fetcher: () => Promise<T>) {
+function useData<T>(key: unknown[] | null, fetcher: () => Promise<T>) {
   const ready = useReady();
-  return useSWR(ready ? key : null, fetcher);
+  return useSWR(ready && key ? key : null, fetcher);
 }
 
 async function must<T>(p: PromiseLike<{ data: T | null; error: { message: string } | null }>): Promise<T> {
@@ -83,6 +83,29 @@ export function useTotals(fromMonth: string, toMonthExclusive: string) {
   );
 }
 
+export function useDividendGoal() {
+  return useData(["dividend-goal"], () => must<DividendGoal | null>(sb().from("dividend_goal").select("*").maybeSingle()));
+}
+
+export type DivTx = { id: string; amount: number; occurred_at: string; memo: string | null; account_id: string | null; source: string };
+
+/** 배당 카테고리(세부 포함)의 수입 기록 전체. 개수가 적어 한 번에 받아 화면에서 계산한다. */
+export function useDividendTx(categoryIds: string[]) {
+  const key = categoryIds.slice().sort().join(",");
+  return useData(categoryIds.length ? ["div-tx", key] : null, () =>
+    allRows<DivTx>((a, b) =>
+      sb().from("transactions").select("id, amount, occurred_at, memo, account_id, source")
+        .eq("kind", "income").in("category_id", categoryIds)
+        .order("occurred_at", { ascending: false }).range(a, b),
+    ).then((rows) => rows.map((r) => ({ ...r, amount: Number(r.amount) }))),
+  );
+}
+
+export async function saveDividendGoal(patch: Partial<DividendGoal>) {
+  await must(sb().from("dividend_goal").upsert(patch, { onConflict: "user_id" }).select());
+  await mutate(["dividend-goal"]);
+}
+
 export type Settings = {
   budget_alerts: boolean;
   thresholds: number[];
@@ -133,6 +156,29 @@ export async function saveCategory(c: Partial<Category> & { name: string; kind: 
   if (id) await must(sb().from("categories").update(row).eq("id", id).select());
   else await must(sb().from("categories").insert(row).select());
   await mutate(["categories"]);
+}
+
+/** 받은 차례대로 sort 를 1,2,3... 으로 다시 매긴다 */
+export async function reorderCategories(ids: string[]) {
+  await mutate(["categories"], (cur: Category[] | undefined) =>
+    cur?.map((c) => { const i = ids.indexOf(c.id); return i < 0 ? c : { ...c, sort: i + 1 }; }), { revalidate: false });
+  await Promise.all(ids.map((id, i) => must(sb().from("categories").update({ sort: i + 1 }).eq("id", id).select("id"))));
+  await mutate(["categories"]);
+}
+
+/** 이 카테고리로 기록한 건수 */
+export async function countTxOfCategory(id: string) {
+  const { count, error } = await sb().from("transactions").select("id", { count: "exact", head: true }).eq("category_id", id);
+  if (error) throw new Error(error.message);
+  return count ?? 0;
+}
+
+/** 카테고리를 지운다. 그 카테고리로 적어 둔 기록은 moveTo(큰 카테고리)로 옮겨 남긴다. */
+export async function deleteCategory(id: string, moveTo: string | null) {
+  await must(sb().from("transactions").update({ category_id: moveTo }).eq("category_id", id).select("id"));
+  await must(sb().from("categories").delete().eq("id", id).select("id"));
+  await mutate(["categories"]);
+  await refreshMoney();
 }
 
 export async function saveBudgets(month: string, rows: { category_id: string; amount: number }[]) {

@@ -2,10 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { useBudgets, useCategories } from "@/lib/data";
 import { monthKey, monthLabel, won } from "@/lib/format";
 import { sb } from "@/lib/supabase";
+import { CHANGELOG } from "@/lib/changelog";
+import { applyTheme, readTheme, type Theme } from "@/lib/theme";
 import { Icon, IconTile } from "../Icon";
+import { Seg } from "../ui";
 import { NotifySettings } from "./NotifySettings";
 
 export function BackBar({ title, href, right }: { title: string; href?: string; right?: React.ReactNode }) {
@@ -52,6 +56,19 @@ export function Settings() {
         </div>
       </div>
       <NotifySettings />
+      <p className="set-title">화면</p>
+      <div className="set">
+        <ThemeRow />
+      </div>
+      <p className="set-title">앱</p>
+      <div className="set">
+        <Link className="row" href="/settings/changelog">
+          <IconTile name="sparkles" color="#9a6a12" small />
+          <span className="main"><span className="t">업데이트 기록</span><span className="s">{CHANGELOG[0].title}</span></span>
+          <span className="v num">{CHANGELOG[0].date.replaceAll("-", ".")}</span>
+          <Icon name="chevron-right" className="chev" />
+        </Link>
+      </div>
       <p className="set-title">계정</p>
       <div className="set">
         <button type="button" className="row" onClick={() => sb().auth.signOut()}>
@@ -60,6 +77,25 @@ export function Settings() {
         </button>
       </div>
     </main>
+  );
+}
+
+/** 밝게/어둡게. 기기마다 따로 기억한다. */
+function ThemeRow() {
+  // 저장된 값은 기기에만 있다. 이 화면은 브라우저에서만 그려서 바로 읽어도 된다
+  const [theme, setTheme] = useState<Theme>(readTheme);
+  return (
+    <div className="row" style={{ display: "block", padding: "14px 0" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12 }}>
+        <IconTile name="moon-star" color="#4d7fa8" small />
+        <span className="main"><span className="t">밝게 · 어둡게</span><span className="s">이 기기에서만 바뀌어요</span></span>
+      </div>
+      <Seg
+        value={theme}
+        onChange={(t) => { setTheme(t); applyTheme(t); }}
+        options={[["system", "기기 설정"], ["light", "밝게"], ["dark", "어둡게"]]}
+      />
+    </div>
   );
 }
 

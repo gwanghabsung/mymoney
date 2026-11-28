@@ -13,7 +13,17 @@ export type Category = {
   hidden: boolean;
 };
 
-export type AssetGroup = { id: string; name: string; icon: string; color: string; sort: number };
+/** kind "debt" 그룹은 빚. 잔액을 마이너스로 저장하고 화면에는 "남은 빚"으로 보여 준다. */
+export type AssetGroup = { id: string; name: string; icon: string; color: string; sort: number; kind: "asset" | "debt" };
+
+export type DividendGoal = {
+  target_monthly: number;
+  target_date: string;
+  yield_mode: "manual" | "trailing";
+  yield_pct: number;
+  principal_group_ids: string[];
+  category_id: string | null;
+};
 
 export type Account = {
   id: string;
