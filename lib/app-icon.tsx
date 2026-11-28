@@ -1,18 +1,21 @@
 import { ImageResponse } from "next/og";
 
 /**
- * 가계부 마크: 원화 ₩ 의 가로 두 줄이 장부의 괘선이 되도록 그렸다.
- * - ₩ 를 만드는 것도 가로 두 줄, 장부를 장부로 보이게 하는 것도 가로 줄이라 하나로 겹쳤다.
- * - 줄은 W 보다 좌우로 더 뻗어 나가 장부 한 쪽처럼 읽힌다.
- * - 선 하나 굵기로만 그려 48px 에서도 뭉치지 않는다.
+ * 가계부 마크: 장부 괘선 두 줄 위로 새싹이 올라오는 모양.
+ * - 가로 두 줄은 장부의 줄이자 원화 기호(₩)의 두 줄. 그 위에서 돈이 자란다는 뜻.
+ * - 잎은 채운 면, 줄기와 줄은 같은 굵기의 선 하나로 그려 48px 에서도 뭉치지 않는다.
  */
 export function Mark({ size, color = "#ffffff" }: { size: number; color?: string }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 100 100" fill="none"
-      stroke={color} strokeLinecap="round" strokeLinejoin="round">
-      <path d="M17 23 L33 77 L50 33 L67 77 L83 23" strokeWidth={11} />
-      <path d="M9 47 L91 47" strokeWidth={8} />
-      <path d="M9 63 L91 63" strokeWidth={8} />
+    <svg width={size} height={size} viewBox="0 0 100 100" fill="none">
+      {/* 잎 둘: 오른쪽이 크고 왼쪽이 작아 자라는 방향이 보인다 */}
+      <path d="M51 44 C 56 28 68 15 84 11 C 82 31 70 43 51 44 Z" fill={color} />
+      <path d="M49 44 C 45 31 36 22 19 19 C 21 35 32 43 49 44 Z" fill={color} />
+      {/* 줄기 */}
+      <path d="M50 67 L50 40" stroke={color} strokeWidth={9} strokeLinecap="round" />
+      {/* 장부 줄 두 개. 작은 크기에서도 두 줄로 보이게 사이를 띄운다 */}
+      <path d="M13 67 L87 67" stroke={color} strokeWidth={7} strokeLinecap="round" />
+      <path d="M13 85 L87 85" stroke={color} strokeWidth={7} strokeLinecap="round" />
     </svg>
   );
 }
@@ -23,7 +26,7 @@ export function Mark({ size, color = "#ffffff" }: { size: number; color?: string
  * - safe: maskable 용. 기기가 동그랗게 잘라도 마크가 안 잘리게 더 작게 그린다
  */
 export function appIcon(size: number, opts: { rounded?: boolean; safe?: boolean } = {}) {
-  const glyph = Math.round(size * (opts.safe ? 0.44 : 0.58));
+  const glyph = Math.round(size * (opts.safe ? 0.48 : 0.62));
   return new ImageResponse(
     (
       <div

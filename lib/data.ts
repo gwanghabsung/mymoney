@@ -153,6 +153,35 @@ export function useInbox(status: InboxItem["status"]) {
   );
 }
 
+/** 적어 둔 적 있는 가게 이름이면 그때 고른 카테고리를 추측해 준다 */
+export function useCategoryGuess(memos: string[]) {
+  const list = [...new Set(memos.filter(Boolean))];
+  const key = list.slice().sort().join("|");
+  return useData(list.length ? ["guess", key] : null, async () => {
+    const rows = await must<{ memo: string | null; category_id: string | null }[]>(
+      sb().from("transactions").select("memo, category_id").in("memo", list)
+        .not("category_id", "is", null).order("occurred_at", { ascending: false }).limit(300),
+    );
+    const map: Record<string, string> = {};
+    for (const r of rows) if (r.memo && r.category_id && !map[r.memo]) map[r.memo] = r.category_id;
+    return map;
+  });
+}
+
+/** 붙여 넣은 글을 확인 대기로 넣는다 */
+export async function addPastedInbox(text: string, parsed: Record<string, unknown>) {
+  await must(sb().from("inbox_items").insert({ source: "paste", raw_text: text, status: "pending", parsed }).select());
+  await refreshInbox();
+}
+
+/** 단축어 열쇠를 새로 만든다 (전에 만든 단축어는 더 이상 안 통함) */
+export async function newWebhookToken() {
+  const token = crypto.randomUUID().replaceAll("-", "");
+  await must(sb().from("settings").upsert({ webhook_token: token }, { onConflict: "user_id" }).select());
+  await mutate(["settings"]);
+  return token;
+}
+
 const refreshInbox = () => mutate((key) => Array.isArray(key) && (key[0] === "inbox" || key[0] === "inbox-count"));
 
 /** 확인 대기 기록을 진짜 기록으로 옮긴다 */
@@ -184,10 +213,12 @@ export type Settings = {
   thresholds: number[];
   nightly_reminder: boolean;
   reminder_hour: number;
+  inbox_alert: boolean;
+  webhook_token: string;
 };
 
 export function useSettings() {
-  return useData(["settings"], () => must<Settings | null>(sb().from("settings").select("budget_alerts, thresholds, nightly_reminder, reminder_hour").maybeSingle()));
+  return useData(["settings"], () => must<Settings | null>(sb().from("settings").select("budget_alerts, thresholds, nightly_reminder, reminder_hour, inbox_alert, webhook_token").maybeSingle()));
 }
 
 /** 바로 화면에 반영하고 저장한다 */

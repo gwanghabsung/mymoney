@@ -1,7 +1,7 @@
 import {
   ArrowDown, ArrowLeftRight, ArrowUp, Banknote, Bell, BellRing, BookOpen, Building2, Bus, Car, ChartPie, Check, ChevronDown,
-  ChevronLeft, ChevronRight, CircleCheck, Coffee, Coins, Dumbbell, Ellipsis, FolderPlus, Gamepad2, Gift, GraduationCap,
-  HeartPulse, House, Inbox, Landmark, List, LogOut, MoonStar, Package, PawPrint, Pencil, PiggyBank, Pill, Plane, Plus, Receipt,
+  ChevronLeft, ChevronRight, CircleCheck, ClipboardPaste, Coffee, Coins, Dumbbell, Ellipsis, FolderPlus, Gamepad2, Gift, GraduationCap,
+  HeartPulse, House, Inbox, Landmark, Link2, List, LogOut, MessageSquare, MoonStar, Package, PawPrint, Pencil, PiggyBank, Pill, Plane, Plus, Receipt,
   Repeat, ScrollText, Search, Settings, Shapes, Share, Shirt, ShoppingBasket, Smartphone, Sparkles, Target, Trash2,
   TrendingUp, Utensils, Wallet, Wifi, Wine, X, Zap, type LucideIcon,
 } from "lucide-react";
@@ -10,7 +10,7 @@ import {
 const MAP: Record<string, LucideIcon> = {
   "arrow-down": ArrowDown, bell: Bell, "bell-ring": BellRing, "moon-star": MoonStar, share: Share, "arrow-up": ArrowUp, "arrow-left-right": ArrowLeftRight, banknote: Banknote, "book-open": BookOpen,
   "building-2": Building2, bus: Bus, car: Car, "chart-pie": ChartPie, check: Check, "chevron-down": ChevronDown,
-  "chevron-left": ChevronLeft, "chevron-right": ChevronRight, "circle-check": CircleCheck, coffee: Coffee, coins: Coins,
+  "chevron-left": ChevronLeft, "chevron-right": ChevronRight, "circle-check": CircleCheck, "clipboard-paste": ClipboardPaste, link: Link2, "message-square": MessageSquare, coffee: Coffee, coins: Coins,
   dumbbell: Dumbbell, ellipsis: Ellipsis, "folder-plus": FolderPlus, "gamepad-2": Gamepad2, gift: Gift,
   "graduation-cap": GraduationCap, "heart-pulse": HeartPulse, house: House, inbox: Inbox, landmark: Landmark, list: List,
   "log-out": LogOut, package: Package, "paw-print": PawPrint, pencil: Pencil, "piggy-bank": PiggyBank, pill: Pill,

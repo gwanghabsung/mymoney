@@ -8,7 +8,12 @@ import type { Kind, Tx } from "@/lib/types";
 import { Icon, IconTile } from "./Icon";
 import { Seg, Sheet, useBusy, useToast } from "./ui";
 
-type OpenArgs = { tx?: Tx; kind?: Kind; date?: Date };
+/** draft: 자동기록에서 읽어 낸 값을 미리 채워 열 때. onSaved: 저장된 뒤 할 일 */
+export type TxDraft = {
+  kind?: Kind; amount?: number; categoryId?: string | null; accountId?: string | null;
+  memo?: string | null; occurredAt?: string | null;
+};
+type OpenArgs = { tx?: Tx; kind?: Kind; date?: Date; draft?: TxDraft; onSaved?: () => void };
 const Ctx = createContext<(a?: OpenArgs) => void>(() => {});
 /** 어디서든 입력 시트 열기: openTx() / openTx({ tx }) / openTx({ date }) */
 export const useOpenTx = () => useContext(Ctx);
@@ -40,24 +45,26 @@ function TxForm({ args, onDone }: { args: OpenArgs; onDone: () => void }) {
   const toast = useToast();
   const { busy, run } = useBusy();
   const tx = args.tx;
-  const when = tx ? new Date(tx.occurred_at) : (args.date ?? new Date());
+  const draft = args.draft;
+  const when = tx ? new Date(tx.occurred_at) : draft?.occurredAt ? new Date(draft.occurredAt) : (args.date ?? new Date());
 
   const initialCat = useMemo(() => {
-    if (!tx?.category_id || !cats) return { top: null as string | null, sub: null as string | null };
-    const c = cats.find((x) => x.id === tx.category_id);
+    const id = tx?.category_id ?? draft?.categoryId ?? null;
+    if (!id || !cats) return { top: null as string | null, sub: null as string | null };
+    const c = cats.find((x) => x.id === id);
     if (!c) return { top: null, sub: null };
     return c.parent_id ? { top: c.parent_id, sub: c.id } : { top: c.id, sub: null };
-  }, [tx, cats]);
+  }, [tx, draft, cats]);
 
-  const [kind, setKind] = useState<Kind>(tx?.kind ?? args.kind ?? "expense");
-  const [amount, setAmount] = useState(tx?.amount ?? 0);
+  const [kind, setKind] = useState<Kind>(tx?.kind ?? draft?.kind ?? args.kind ?? "expense");
+  const [amount, setAmount] = useState(tx?.amount ?? draft?.amount ?? 0);
   const [top, setTop] = useState<string | null>(null);
   const [sub, setSub] = useState<string | null>(null);
   const [catTouched, setCatTouched] = useState(false);
   const [date, setDate] = useState(dateKey(when));
-  const [account, setAccount] = useState<string | null>(tx?.account_id ?? null);
+  const [account, setAccount] = useState<string | null>(tx?.account_id ?? draft?.accountId ?? null);
   const [toAccount, setToAccount] = useState<string | null>(tx?.to_account_id ?? null);
-  const [memo, setMemo] = useState(tx?.memo ?? "");
+  const [memo, setMemo] = useState(tx?.memo ?? draft?.memo ?? "");
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   // 카테고리를 아직 안 건드렸으면 고치려는 기록의 카테고리를 보여 준다
@@ -105,6 +112,7 @@ function TxForm({ args, onDone }: { args: OpenArgs; onDone: () => void }) {
     });
     if (!ok) return;
     if (accountId) writeLast(kind, accountId);
+    args.onSaved?.();
     toast(tx ? "고쳤어요" : `${won(amount)}원 ${KIND_LABEL[kind]}${kind === "transfer" ? "를" : "을"} 기록했어요`);
     onDone();
   }
