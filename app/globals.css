@@ -365,6 +365,24 @@ button:disabled { opacity: .38; cursor: default; }
 .mlab { display: flex; gap: 6px; margin-top: 6px; }
 .mlab span { flex: 1; text-align: center; font-size: 10px; color: var(--ink3); }
 
+/* 끌어서 순서 바꾸기 */
+.sortable { position: relative; }
+.sort-row { display: flex; align-items: center; background: var(--surface); }
+.sort-row > :first-child { flex: 1; min-width: 0; }
+.sort-row + .sort-row { border-top: 1px solid var(--line); }
+.sort-row.fixed { opacity: .5; }
+.sort-row.held { position: relative; z-index: 2; border-top-color: transparent; border-radius: 14px; box-shadow: 0 10px 26px rgba(10, 20, 35, .16); }
+.sort-row.held + .sort-row { border-top-color: transparent; }
+.grip {
+  width: 44px; height: 44px; flex: none; display: grid; place-items: center;
+  color: var(--ink3); touch-action: none; cursor: grab; margin-right: -10px;
+}
+.sort-row.held .grip { cursor: grabbing; color: var(--ink2); }
+.grip svg { width: 20px; height: 20px; }
+@media (prefers-reduced-motion: no-preference) {
+  .sort-row { transition: transform .18s var(--ease-out); }
+}
+
 /* 순서 바꾸기 버튼 */
 .sort-btns { display: inline-flex; gap: 6px; flex: none; }
 .sort-btns button {
@@ -439,6 +457,7 @@ button:disabled { opacity: .38; cursor: default; }
     background: color-mix(in srgb, var(--on-brand) 18%, transparent); color: var(--on-brand);
   }
   .side-links { display: flex; flex-direction: column; gap: 2px; }
+  .side-links > div { display: flex; flex-direction: column; gap: 2px; }
   .side-foot { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); }
   .side-link {
     display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px; border-radius: 12px;
@@ -446,6 +465,8 @@ button:disabled { opacity: .38; cursor: default; }
   }
   .side-link svg { width: 20px; height: 20px; }
   .side-link.on { background: var(--brand-soft); color: var(--ink); }
+  .side-sub { height: 38px; padding-left: 26px; font-size: 14px; gap: 10px; color: var(--ink3); }
+  .side-sub svg { width: 17px; height: 17px; }
   .side-link.on svg { color: var(--brand); }
 
   .app { max-width: none; margin: 0 0 0 var(--side-w); }

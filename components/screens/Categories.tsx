@@ -6,6 +6,7 @@ import { josa } from "@/lib/format";
 import type { Category, CatKind } from "@/lib/types";
 import { Icon, IconTile, PICKABLE_COLORS } from "../Icon";
 import { IconPicker } from "../IconPicker";
+import { SortList } from "../SortList";
 import { Seg, Sheet, Switch, useBusy, useToast } from "../ui";
 import { BackBar } from "./Settings";
 
@@ -22,11 +23,9 @@ export function Categories() {
     .sort((a, b) => Number(a.hidden) - Number(b.hidden) || a.sort - b.sort || a.name.localeCompare(b.name));
   const movable = tops.filter((c) => !c.hidden).length;
 
-  function move(i: number, d: -1 | 1) {
-    const next = tops.map((c) => c.id);
-    [next[i], next[i + d]] = [next[i + d], next[i]];
-    reorderCategories(next).catch(() => toast("순서를 저장하지 못했어요"));
-  }
+  const subsOf = (c: Category) => (cats ?? []).filter((s) => s.parent_id === c.id && !s.hidden);
+  const lineOf = (c: Category) =>
+    [c.is_fixed && "고정비", subsOf(c).length && `세부 ${subsOf(c).length}개`, c.hidden && "숨김"].filter(Boolean).join(" · ");
 
   return (
     <main className="page">
@@ -39,40 +38,30 @@ export function Categories() {
       } />
       <Seg value={kind} onChange={(k) => { setKind(k); setSorting(false); }} options={[["expense", "지출"], ["income", "수입"]]} />
       <section className="set" style={{ marginTop: 14 }}>
-        {tops.map((c, i) => {
-          const subs = (cats ?? []).filter((s) => s.parent_id === c.id && !s.hidden);
-          const sub = [c.is_fixed && "고정비", subs.length && `세부 ${subs.length}개`, c.hidden && "숨김"].filter(Boolean).join(" · ");
-          const inner = (
-            <>
-              <IconTile name={c.icon} color={c.color} small />
-              <span className="main"><span className="t">{c.name}</span>{sub && <span className="s">{sub}</span>}</span>
-            </>
-          );
-          if (sorting) {
-            return (
-              <div key={c.id} className="row" style={c.hidden ? { opacity: .5 } : undefined}>
-                {inner}
-                {!c.hidden && (
-                  <span className="sort-btns">
-                    <button type="button" aria-label={`${c.name} 위로`} disabled={i === 0} onClick={() => move(i, -1)}><Icon name="arrow-up" /></button>
-                    <button type="button" aria-label={`${c.name} 아래로`} disabled={i >= movable - 1} onClick={() => move(i, 1)}><Icon name="arrow-down" /></button>
-                  </span>
-                )}
+        {sorting ? (
+          <SortList
+            items={tops.map((c) => ({ ...c, fixed: c.hidden }))}
+            onDone={(ids) => { reorderCategories(ids).catch(() => toast("순서를 저장하지 못했어요")); }}
+          >
+            {(c) => (
+              <div className="row">
+                <IconTile name={c.icon} color={c.color} small />
+                <span className="main"><span className="t">{c.name}</span>{lineOf(c) && <span className="s">{lineOf(c)}</span>}</span>
               </div>
-            );
-          }
-          return (
-            <button key={c.id} type="button" className="row" style={c.hidden ? { opacity: .5 } : undefined} onClick={() => setEditing({ kind, cat: c })}>
-              {inner}
-              <Icon name="chevron-right" className="chev" />
-            </button>
-          );
-        })}
+            )}
+          </SortList>
+        ) : tops.map((c) => (
+          <button key={c.id} type="button" className="row" style={c.hidden ? { opacity: .5 } : undefined} onClick={() => setEditing({ kind, cat: c })}>
+            <IconTile name={c.icon} color={c.color} small />
+            <span className="main"><span className="t">{c.name}</span>{lineOf(c) && <span className="s">{lineOf(c)}</span>}</span>
+            <Icon name="chevron-right" className="chev" />
+          </button>
+        ))}
       </section>
 
       {sorting ? (
         <p className="cap-s center" style={{ marginTop: 14, lineHeight: 1.6 }}>
-          화살표로 자리를 바꿔요. 여기 차례대로 기록할 때 보여요.<br />숨긴 카테고리는 늘 맨 뒤에 둬요.
+    손잡이를 잡고 끌어 자리를 바꿔요. 여기 차례대로 기록할 때 보여요.<br />숨긴 카테고리는 늘 맨 뒤에 둬요.
         </p>
       ) : (
         <>

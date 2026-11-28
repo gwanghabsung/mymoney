@@ -94,3 +94,15 @@ export function heldLabel(days: number) {
   const m = months % 12;
   return m ? `${y}년 ${m}개월째` : `${y}년째`;
 }
+
+/**
+ * 산 날부터 지금까지 그 돈이 묶여 있던 양 (원·년).
+ * 주식 대신 예금에 넣었다면 그 돈이 얼마나 일했을지 재는 값이라, 판 건 빼지 않고 산 것만 센다.
+ */
+export function exposureOf(trades: Trade[], rate: number, now = Date.now()) {
+  return trades.reduce((sum, t) => {
+    if (t.kind !== "buy") return sum;
+    const days = Math.max(0, (now - new Date(`${t.traded_on}T00:00:00`).getTime()) / 86400000);
+    return sum + (t.shares * t.price + t.fee) * rate * (days / 365);
+  }, 0);
+}

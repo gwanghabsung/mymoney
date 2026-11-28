@@ -3,6 +3,7 @@
 import { Suspense, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useAccounts } from "@/lib/data";
 import { Icon } from "./Icon";
 import { useOpenTx } from "./TxSheet";
 
@@ -37,6 +38,13 @@ function Bar({ path }: { path: string | null }) {
 // ───────── PC: 왼쪽 메뉴 (CSS 로 1024px 이상에서만 보임) ─────────
 function Side({ path }: { path: string | null }) {
   const open = useOpenTx();
+  const { data: acc } = useAccounts();
+
+  // 자산 탭 안에 있던 상품·주식 기록을 PC 에서는 메뉴로 꺼내 둔다 (쓰는 사람에게만)
+  const SUBS: [href: string, icon: string, label: string, show: boolean][] = [
+    ["/assets/products", "receipt", "상품 기록", !!acc?.groups.some((g) => g.is_product)],
+    ["/assets/stocks", "trending-up", "주식 기록", !!acc?.groups.some((g) => g.is_stock)],
+  ];
 
   // PC 에서는 N 키로 바로 기록하기 (글자 입력 중에는 무시)
   useEffect(() => {
@@ -62,11 +70,19 @@ function Side({ path }: { path: string | null }) {
       </button>
       <nav className="side-links">
         {TABS.map(([href, icon, label]) => {
-          const on = isOn(path, href);
+          const on = href === "/assets" ? path === "/assets" : isOn(path, href);
           return (
-            <Link key={href} href={href} className={`side-link${on ? " on" : ""}`} aria-current={on ? "page" : undefined}>
-              <Icon name={icon} />{label}
-            </Link>
+            <div key={href}>
+              <Link href={href} className={`side-link${on ? " on" : ""}`} aria-current={on ? "page" : undefined}>
+                <Icon name={icon} />{label}
+              </Link>
+              {href === "/assets" && SUBS.filter(([, , , show]) => show).map(([sub, subIcon, subLabel]) => (
+                <Link key={sub} href={sub} className={`side-link side-sub${isOn(path, sub) ? " on" : ""}`}
+                  aria-current={isOn(path, sub) ? "page" : undefined}>
+                  <Icon name={subIcon} />{subLabel}
+                </Link>
+              ))}
+            </div>
           );
         })}
       </nav>

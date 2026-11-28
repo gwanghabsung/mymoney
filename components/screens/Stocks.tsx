@@ -7,8 +7,9 @@ import {
 } from "@/lib/data";
 import { dividendCats } from "@/lib/dividend";
 import { dateKey, josa, onlyDigits, won } from "@/lib/format";
+import { BASE_RATE_DEFAULT, TAX_NORMAL, baseInterestOf } from "@/lib/product";
 import {
-  CURRENCY_LABEL, USD_KRW_DEFAULT, heldLabel, holdingStat, matchesHolding, pctLabel, tradeDate, tradeStat,
+  CURRENCY_LABEL, USD_KRW_DEFAULT, exposureOf, heldLabel, holdingStat, matchesHolding, pctLabel, tradeDate, tradeStat,
 } from "@/lib/stock";
 import type { AssetGroup, Holding, Trade } from "@/lib/types";
 import { Icon, IconTile } from "../Icon";
@@ -61,10 +62,16 @@ export function Stocks() {
   const totalGain = priceGain + dividend + realized;
   const sells = items.reduce((t, x) => t + x.tr.sells.length, 0);
   const hasUsd = mine.some((h) => h.currency === "USD");
+
+  // 주식 대신 기준금리 예금에 뒀다면: 산 날부터 지금까지 묶여 있던 만큼으로 잰다
+  const base = Number(s?.base_rate_pct ?? BASE_RATE_DEFAULT);
+  const exposure = items.reduce((t, x) => t + exposureOf(x.tr.sorted, x.stat.rate), 0);
+  const baseInterest = baseInterestOf(exposure, base);
+  const edge = totalGain - baseInterest;
+  const realRate = exposure > 0 ? (totalGain / exposure) * 100 : 0;
+  const baseNet = base * (1 - TAX_NORMAL / 100);
   // 시트는 늘 최신 종목을 본다 (매매를 적으면 주수·평단이 바로 바뀌게)
   const open = editing?.id ? items.find((x) => x.h.id === editing.id) : undefined;
-  // 옆 칸에 보여 줄 게 있을 때만 두 칸으로 나눈다
-  const aside = hasUsd || sells > 0;
 
   return (
     <main className="page wide">
@@ -87,7 +94,7 @@ export function Stocks() {
         </section>
       ) : (
         <>
-          <div className={aside ? "cols" : ""}>
+          <div className="cols">
             <div className="col">
               <section className="card">
                 <p className="cap">종목 {mine.length}개 평가금액</p>
@@ -115,20 +122,36 @@ export function Stocks() {
               </section>
             </div>
 
-            {aside && (
-              <div className="col">
-                {sells > 0 && (
-                  <section className="card">
-                    <p className="cap">팔아서 번 돈</p>
-                    <p className={`big num ${tone(realized)}`}>{signed(realized)}</p>
-                    <p className="cap-s" style={{ marginTop: 8, lineHeight: 1.6 }}>
-                      {sells}번 팔았어요. 판 값과 그때 평단의 차이를 모은 금액이라, 지금 들고 있는 몫의 매매차익과는 따로 세요.
-                    </p>
-                  </section>
-                )}
-                {hasUsd && <UsdRate usd={usd} saved={s?.usd_krw != null} />}
-              </div>
-            )}
+            <div className="col">
+              <section className="card">
+                <p className="cap">기준금리 {base}% 예금과 견주면</p>
+                <p className={`big num ${tone(edge)}`}>{signed(edge)}</p>
+                <p className="cap-s" style={{ marginTop: 8, lineHeight: 1.6 }}>
+                  {edge >= 0 ? "주식이 그만큼 나아요." : "예금에 뒀으면 그만큼 나았어요."} 같은 돈을 산 날부터 지금까지 예금에 묶어 뒀다고 치고 쟀어요.
+                </p>
+                <div className="hr" />
+                <div className="plan-row num"><span className="k">기준금리로 받았을 이자</span>
+                  <span className="v">+{won(baseInterest)}원 <span className="cap-s">(세금 뗀 뒤)</span></span>
+                </div>
+                <div className="plan-row num"><span className="k">주식으로 번 돈</span>
+                  <span className={`v ${tone(totalGain)}`}>{signed(totalGain)}</span>
+                </div>
+                <div className="plan-row num"><span className="k">연 환산으로 보면</span>
+                  <span className={`v ${tone(realRate)}`}>연 {realRate.toFixed(1)}% <span className="faint">vs {baseNet.toFixed(2)}%</span></span>
+                </div>
+              </section>
+
+              {sells > 0 && (
+                <section className="card">
+                  <p className="cap">팔아서 번 돈</p>
+                  <p className={`big num ${tone(realized)}`}>{signed(realized)}</p>
+                  <p className="cap-s" style={{ marginTop: 8, lineHeight: 1.6 }}>
+                    {sells}번 팔았어요. 판 값과 그때 평단의 차이를 모은 금액이라, 지금 들고 있는 몫의 매매차익과는 따로 세요.
+                  </p>
+                </section>
+              )}
+              {hasUsd && <UsdRate usd={usd} saved={s?.usd_krw != null} />}
+            </div>
           </div>
 
           <div className="sec-head"><h2>종목</h2><span className="cap">누르면 매수·매도를 적을 수 있어요</span></div>
