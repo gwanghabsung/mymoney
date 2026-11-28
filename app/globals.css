@@ -183,6 +183,8 @@ button:disabled { opacity: .38; cursor: default; }
 .amount-wrap { display: inline-grid; max-width: calc(100% - 44px); }
 .amount-wrap > * { grid-area: 1 / 1; font: inherit; letter-spacing: inherit; }
 .amount-wrap .mirror { visibility: hidden; white-space: pre; padding-right: 4px; overflow: hidden; }
+/* 칸 폭은 보이지 않는 글자(mirror)가 정하고, 입력칸은 그 폭을 그대로 채운다 */
+.amount-wrap .amount-input { width: 1px; min-width: 100%; }
 .kv .v > svg { width: 16px; height: 16px; color: var(--ink3); flex: none; }
 .amount-input { width: 100%; border: 0; outline: none; background: none; font-size: 36px; font-weight: 700; letter-spacing: -.03em; caret-color: var(--brand); padding: 0; }
 .amount-input::placeholder { color: var(--fill-2); }
@@ -310,3 +312,93 @@ button:disabled { opacity: .38; cursor: default; }
 .skel { background: var(--fill-2); border-radius: 12px; }
 @media (prefers-reduced-motion: no-preference) { .skel { animation: pulse 1.2s ease-in-out infinite; } }
 @keyframes pulse { 50% { opacity: .55; } }
+
+/* ───────── PC 메뉴 (기본은 숨김) ───────── */
+.sidenav { display: none; }
+
+/* 두 칸 배치용 묶음. 휴대폰에서는 그냥 위에서 아래로 쌓인다 */
+.cols > .col { min-width: 0; }
+
+/* ───────── PC (1024px 이상) ─────────
+   아래 탭 바 대신 왼쪽 메뉴, 화면은 두 칸, 시트는 가운데 창. 휴대폰 화면은 건드리지 않는다. */
+@media (min-width: 1024px) {
+  :root { --side-w: 232px; }
+  body { background: var(--bg); }
+  .tabbar, .fab { display: none; }
+
+  .sidenav {
+    display: flex; flex-direction: column; gap: 4px;
+    position: fixed; inset: 0 auto 0 0; width: var(--side-w); padding: 28px 16px 24px;
+    background: var(--surface); border-right: 1px solid var(--line); z-index: 40;
+  }
+  .side-brand { font-size: 20px; font-weight: 800; letter-spacing: -.03em; padding: 0 12px; margin-bottom: 20px; }
+  .side-add { margin-bottom: 20px; justify-content: flex-start; padding: 0 14px; gap: 8px; }
+  .side-add kbd {
+    margin-left: auto; font: 600 11px/1 inherit; font-family: inherit; padding: 4px 6px; border-radius: 6px;
+    background: color-mix(in srgb, var(--on-brand) 18%, transparent); color: var(--on-brand);
+  }
+  .side-links { display: flex; flex-direction: column; gap: 2px; }
+  .side-foot { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); }
+  .side-link {
+    display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px; border-radius: 12px;
+    font-size: 15px; font-weight: 600; color: var(--ink2);
+  }
+  .side-link svg { width: 20px; height: 20px; }
+  .side-link.on { background: var(--brand-soft); color: var(--ink); }
+  .side-link.on svg { color: var(--brand); }
+
+  .app { max-width: none; margin: 0 0 0 var(--side-w); }
+  .mobile-only { display: none !important; }
+  .list-only { max-width: 720px; }
+  .narrow-center { max-width: 420px; margin: 8px auto 0; }
+  .page { max-width: 620px; margin: 0 auto; padding: 24px 32px 64px; }
+  .page.wide { max-width: 1120px; }
+  .topbar { height: 56px; margin-bottom: 16px; }
+  .page.wide > .seg, .page.wide > div > .seg { max-width: 320px; }
+
+  /* 두 칸: 왼쪽은 요약, 오른쪽은 목록 */
+  .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 24px; align-items: start; }
+  .cols.lean { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+  .cols > .col > :first-child, .cols > .col > :first-child > .sec-head:first-child { margin-top: 0; }
+  .cols > .col > .sec-head:first-child { margin-top: 2px; }
+
+  /* 달력은 PC 에서 칸을 더 크게 */
+  .cal { padding: 18px 14px 14px; }
+  .cal-d { height: 84px; padding-top: 8px; gap: 3px; }
+  .cal-d .e, .cal-d .i { font-size: 11.5px; }
+  .cols > .col > .day-head:first-child { margin-top: 0; }
+  .donut { width: 168px; height: 168px; }
+
+  /* 자산: 그룹 카드를 두 줄로 */
+  .groups { columns: 2; column-gap: 20px; }
+  .groups > .card { break-inside: avoid; display: block; }
+
+  /* 시트는 화면 가운데 창으로 */
+  .sheet {
+    top: 50%; bottom: auto; left: calc(50% + var(--side-w) / 2); transform: translate(-50%, -50%);
+    width: 480px; max-height: 88dvh; border-radius: 28px; padding: 24px 24px 24px;
+    box-shadow: 0 24px 64px rgba(10, 20, 35, .22);
+  }
+  .sheet .handle { display: none; }
+  .toast { bottom: 32px; left: calc(50% + var(--side-w) / 2); }
+  .load-error { left: calc(50% + var(--side-w) / 2); }
+  .login-cover { z-index: 100; }
+}
+@media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+  .sheet { animation: popIn .22s var(--ease-out) both; }
+}
+@keyframes popIn { from { transform: translate(-50%, -48%); opacity: .6; } to { transform: translate(-50%, -50%); opacity: 1; } }
+
+/* 마우스가 있을 때만 올려 두면 옅게 표시 (손가락 화면에는 없음) */
+@media (hover: hover) and (pointer: fine) {
+  .card a.row:hover, .card button.row:hover, .set a.row:hover, .set button.row:hover,
+  .ag-item:hover, .cb-row:hover {
+    background: var(--fill); box-shadow: 0 0 0 8px var(--fill); border-radius: 10px;
+  }
+  .side-link:not(.on):hover { background: var(--fill); color: var(--ink); }
+  .cal-d:not(.sel):hover { background: var(--fill); }
+  .chip:not(.on):hover { background: var(--fill-2); }
+  .icon-btn:hover { background: var(--fill); }
+  .btn.primary:hover { filter: brightness(1.08); }
+  .btn.soft:hover, .btn.tint:hover { filter: brightness(.97); }
+}

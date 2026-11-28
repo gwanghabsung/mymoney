@@ -25,7 +25,7 @@ export function Stats() {
   const [month, setMonth] = useState(monthKey(new Date()));
   const [year, setYear] = useState(new Date().getFullYear());
   return (
-    <main className="page">
+    <main className="page wide">
       <div className="topbar">
         {tab === "month" ? <MonthNav month={month} onChange={setMonth} /> : <YearNav year={year} onChange={setYear} />}
       </div>
@@ -57,7 +57,8 @@ function MonthStats({ month }: { month: string }) {
   const rest = list.slice(5).reduce((a, x) => a + x.v, 0);
 
   return (
-    <>
+    <div className="cols">
+      <div className="col">
       <section className="card">
         <p className="cap">{monthLabel(month)} 지출{noFixed ? " (고정비 빼고)" : ""}</p>
         <p className="big num">{won(total)}원</p>
@@ -80,6 +81,8 @@ function MonthStats({ month }: { month: string }) {
         <button type="button" className={`chip${!noFixed ? " on" : ""}`} onClick={() => setNoFixed(false)}>고정비 포함</button>
         <button type="button" className={`chip${noFixed ? " on" : ""}`} onClick={() => setNoFixed(true)}>고정비 빼고 보기</button>
       </div>
+      </div>
+      <div className="col">
       {list.length > 0 && (
         <section className="card tight">
           {list.map((x) => {
@@ -98,7 +101,8 @@ function MonthStats({ month }: { month: string }) {
           })}
         </section>
       )}
-    </>
+      </div>
+    </div>
   );
 }
 
@@ -120,7 +124,8 @@ function YearStats({ year }: { year: number }) {
   const tops = [...sumByTop(rows, "expense").entries()].map(([id, v]) => ({ c: byId.get(id), v })).filter((x): x is { c: Category; v: number } => !!x.c).sort((a, b) => b.v - a.v).slice(0, 5);
 
   return (
-    <>
+    <div className="cols lean">
+      <div className="col">
       <section className="card">
         <p className="cap">{year}년 남긴 돈</p>
         <p className={`big num${saved < 0 ? " danger" : ""}`}>{won(saved)}원</p>
@@ -137,6 +142,8 @@ function YearStats({ year }: { year: number }) {
         <div><span>지출</span><b>{short(te)}원</b></div>
         <div><span>월 평균 지출</span><b>{short(te / (lastIdx + 1))}원</b></div>
       </section>
+      </div>
+      <div className="col">
       {tops.length > 0 && (
         <>
           <div className="sec-head"><h2>올해 많이 쓴 곳</h2></div>
@@ -152,6 +159,7 @@ function YearStats({ year }: { year: number }) {
           </section>
         </>
       )}
-    </>
+      </div>
+    </div>
   );
 }

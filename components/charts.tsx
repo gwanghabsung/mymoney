@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import { short, won } from "@/lib/format";
 
 export type Series = { values: (number | null)[]; color: string; area?: boolean; tip?: boolean };
@@ -11,7 +12,17 @@ export type Series = { values: (number | null)[]; color: string; area?: boolean;
 export function LineChart({ series, sel, zoom, onPick, label }: {
   series: Series[]; sel: number; zoom?: boolean; onPick?: (i: number) => void; label: string;
 }) {
-  const W = 320, H = 172, L = 6, R = 6, T = 34, B = 22, n = 12;
+  // 화면이 넓어도 글씨가 커지지 않게, 그려지는 폭을 실제 폭에 맞춘다
+  const ref = useRef<SVGSVGElement>(null);
+  const [W, setW] = useState(320);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setW(Math.max(280, Math.round(e.contentRect.width))));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const H = W > 420 ? 220 : 172, L = 6, R = 6, T = 34, B = 22, n = 12;
   const all = series.flatMap((s) => s.values.filter((v): v is number => v != null));
   const hi = Math.max(1, ...all), lo = Math.min(...(all.length ? all : [0]));
   const span = zoom ? Math.max((hi - lo) * 1.6, hi * 0.2) : hi * 1.08;
@@ -30,7 +41,7 @@ export function LineChart({ series, sel, zoom, onPick, label }: {
   const tx = Math.min(Math.max(x(sel) - tw / 2, 0), W - tw);
 
   return (
-    <svg className="lc" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
+    <svg ref={ref} className="lc" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
       {[max, (max + min) / 2].map((g) => (
         <g key={g}>
           <line x1={L} x2={W - R} y1={y(g)} y2={y(g)} style={{ stroke: "var(--line)" }} strokeDasharray="3 4" />

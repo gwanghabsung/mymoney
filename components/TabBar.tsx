@@ -1,9 +1,10 @@
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Icon } from "./Icon";
+import { useOpenTx } from "./TxSheet";
 
 const TABS: [href: string, icon: string, label: string][] = [
   ["/", "house", "홈"],
@@ -13,11 +14,15 @@ const TABS: [href: string, icon: string, label: string][] = [
   ["/dividend", "coins", "배당"],
 ];
 
+const isOn = (path: string | null, href: string) =>
+  path === null ? false : href === "/" ? path === "/" : path.startsWith(href);
+
+// ───────── 휴대폰: 아래 탭 바 ─────────
 function Bar({ path }: { path: string | null }) {
   return (
     <nav className="tabbar" aria-label="메뉴">
       {TABS.map(([href, icon, label]) => {
-        const on = path === null ? false : href === "/" ? path === "/" || path.startsWith("/settings") || path.startsWith("/inbox") : path.startsWith(href);
+        const on = href === "/" ? isOn(path, "/") || !!path?.startsWith("/settings") || !!path?.startsWith("/inbox") : isOn(path, href);
         return (
           <Link key={href} href={href} className={`tab${on ? " on" : ""}`} aria-current={on ? "page" : undefined}>
             <Icon name={icon} />
@@ -29,15 +34,60 @@ function Bar({ path }: { path: string | null }) {
   );
 }
 
-function ActiveBar() {
-  return <Bar path={usePathname()} />;
+// ───────── PC: 왼쪽 메뉴 (CSS 로 1024px 이상에서만 보임) ─────────
+function Side({ path }: { path: string | null }) {
+  const open = useOpenTx();
+
+  // PC 에서는 N 키로 바로 기록하기 (글자 입력 중에는 무시)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "n" && e.key !== "N") return;
+      if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+      const el = document.activeElement as HTMLElement | null;
+      if (el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName))) return;
+      if (document.querySelector(".sheet")) return;
+      if (!window.matchMedia("(min-width: 1024px)").matches) return;
+      e.preventDefault();
+      open();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  return (
+    <aside className="sidenav" aria-label="메뉴">
+      <Link href="/" className="side-brand">가계부</Link>
+      <button type="button" className="btn l primary side-add" onClick={() => open()}>
+        <Icon name="plus" />기록하기<kbd>N</kbd>
+      </button>
+      <nav className="side-links">
+        {TABS.map(([href, icon, label]) => {
+          const on = isOn(path, href);
+          return (
+            <Link key={href} href={href} className={`side-link${on ? " on" : ""}`} aria-current={on ? "page" : undefined}>
+              <Icon name={icon} />{label}
+            </Link>
+          );
+        })}
+      </nav>
+      <nav className="side-links side-foot">
+        <Link href="/inbox" className={`side-link${isOn(path, "/inbox") ? " on" : ""}`}><Icon name="inbox" />자동기록</Link>
+        <Link href="/settings" className={`side-link${isOn(path, "/settings") ? " on" : ""}`}><Icon name="settings" />설정</Link>
+      </nav>
+    </aside>
+  );
 }
 
-/** 탭 모양은 미리 그려 두고, 어느 탭이 켜졌는지는 요청 때 채운다 */
+function Active() {
+  const path = usePathname();
+  return <><Bar path={path} /><Side path={path} /></>;
+}
+
+/** 메뉴 모양은 미리 그려 두고, 어느 메뉴가 켜졌는지는 요청 때 채운다 */
 export function TabBar() {
   return (
-    <Suspense fallback={<Bar path={null} />}>
-      <ActiveBar />
+    <Suspense fallback={<><Bar path={null} /><Side path={null} /></>}>
+      <Active />
     </Suspense>
   );
 }

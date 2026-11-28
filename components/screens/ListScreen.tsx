@@ -25,7 +25,7 @@ export function ListScreen() {
   const selDay = picked && picked.startsWith(month) ? picked : isNow ? todayKey : `${month}-01`;
 
   return (
-    <main className="page">
+    <main className="page wide">
       <div className="topbar">
         <MonthNav month={month} onChange={(m) => { setMonth(m); setPicked(null); }} />
       </div>
@@ -38,14 +38,14 @@ export function ListScreen() {
       {!txs ? <Skeleton h={360} /> : view === "cal" ? (
         <Calendar month={month} txs={txs} sel={selDay} todayKey={todayKey} onPick={setPicked} open={open} />
       ) : (
-        <>
+        <div className="list-only">
           <div className="chips" style={{ marginBottom: 4 }}>
             {([["all", "전체"], ["expense", "지출"], ["income", "수입"], ["transfer", "이체"]] as const).map(([v, l]) => (
               <button key={v} type="button" className={`chip${filter === v ? " on" : ""}`} onClick={() => setFilter(v)}>{l}</button>
             ))}
           </div>
           <DayGroups txs={filter === "all" ? txs : txs.filter((t) => t.kind === filter)} empty="이 달에는 기록이 없어요" />
-        </>
+        </div>
       )}
 
       <button type="button" className="fab" aria-label="기록하기"
@@ -76,7 +76,8 @@ function Calendar({ month, txs, sel, todayKey, onPick, open }: {
   const net = netOf(dayTx);
 
   return (
-    <>
+    <div className="cols lean">
+      <div className="col">
       <div className="cal">
         <div className="cal-w">{DAY_NAMES.map((d) => <span key={d}>{d}</span>)}</div>
         <div className="cal-g">
@@ -95,6 +96,8 @@ function Calendar({ month, txs, sel, todayKey, onPick, open }: {
           })}
         </div>
       </div>
+      </div>
+      <div className="col">
       <div className="day-head">
         <b>{dayLabel(new Date(`${sel}T00:00`))}</b>
         <span className={`num${net > 0 ? " inc" : ""}`}>{net > 0 ? "+" : net < 0 ? "-" : ""}{won(Math.abs(net))}원</span>
@@ -106,6 +109,7 @@ function Calendar({ month, txs, sel, todayKey, onPick, open }: {
           </button>
         )}
       </section>
-    </>
+      </div>
+    </div>
   );
 }

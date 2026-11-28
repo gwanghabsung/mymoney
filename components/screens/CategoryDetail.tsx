@@ -50,8 +50,10 @@ export function CategoryDetail({ id }: { id: string }) {
   const pick = (i: number) => { if (i <= lastIdx) { setMonth(`${y}-${pad(i + 1)}`); setSubFilter(null); } };
 
   return (
-    <main className="page">
+    <main className="page wide">
       <BackBar title={cat.name} />
+      <div className="cols">
+      <div className="col">
       <section className="card">
         <p className="cap">{y}년 {cat.name}</p>
         <p className="big num">{won(yearTotal)}원</p>
@@ -104,6 +106,12 @@ export function CategoryDetail({ id }: { id: string }) {
               )}
             </div>
           </section>
+        </>
+      )}
+      </div>
+      <div className="col">
+      {subRows.length > 0 && (
+        <>
           <div className="chips" style={{ marginTop: 4 }}>
             <button type="button" className={`chip${subFilter === null ? " on" : ""}`} onClick={() => setSubFilter(null)}>전체</button>
             {subRows.map((x) => (
@@ -115,6 +123,8 @@ export function CategoryDetail({ id }: { id: string }) {
       )}
 
       {!txs ? <Skeleton h={200} /> : <DayGroups txs={shownTx} empty={`${monthLabel(month)}에는 ${cat.name} 기록이 없어요`} />}
+      </div>
+      </div>
     </main>
   );
 }

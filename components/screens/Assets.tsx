@@ -23,7 +23,7 @@ export function Assets() {
   const positive = shares.reduce((s, x) => s + x.v, 0) || 1;
 
   return (
-    <main className="page">
+    <main className="page wide">
       <div className="topbar">
         <h1>자산</h1>
         <button type="button" className="icon-btn" aria-label="새 그룹 만들기" onClick={() => setEditing({ type: "group" })}><Icon name="folder-plus" /></button>
@@ -44,6 +44,7 @@ export function Assets() {
         )}
       </section>
 
+      <div className="groups">
       {data.groups.map((g) => {
         const list = data.accounts.filter((a) => a.group_id === g.id);
         return (
@@ -63,9 +64,12 @@ export function Assets() {
           </section>
         );
       })}
+      </div>
 
+      <div className="narrow-center">
       <button type="button" className="btn l soft" onClick={() => setEditing({ type: "group" })}><Icon name="folder-plus" />새 그룹 만들기</button>
       <p className="cap-s center" style={{ marginTop: 10 }}>연금, 코인처럼 이름을 직접 정할 수 있어요. 그룹도 자산도 개수 제한이 없어요.</p>
+      </div>
 
       <Sheet open={!!editing} onClose={() => setEditing(null)} label="자산">
         {editing?.type === "account" && <AccountForm key={editing.acc?.id ?? `new-${editing.groupId}`} groups={data.groups} groupId={editing.groupId} acc={editing.acc} onDone={() => setEditing(null)} />}

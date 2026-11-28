@@ -53,10 +53,10 @@ export function Home() {
   const todayNet = todayTx.reduce((a, t) => a + (t.kind === "expense" ? -t.amount : t.kind === "income" ? t.amount : 0), 0);
 
   return (
-    <main className="page">
+    <main className="page wide">
       <div className="topbar">
         <MonthNav month={month} onChange={setMonth} withYear={false} />
-        <span style={{ display: "flex" }}>
+        <span className="mobile-only" style={{ display: "flex" }}>
           <Link className="icon-btn" href="/inbox" aria-label={`자동기록 ${inbox ?? 0}건`}>
             <Icon name="inbox" />
             {!!inbox && <span className="badge">{inbox}</span>}
@@ -65,6 +65,8 @@ export function Home() {
         </span>
       </div>
 
+      <div className="cols lean">
+      <div className="col">
       {loading ? <Skeleton h={260} /> : (
         <section className="card">
           <p className="cap">{monthLabel(month)}에 쓴 돈</p>
@@ -111,7 +113,9 @@ export function Home() {
         </Link>
       )}
 
-      {budgetRows.length > 0 && (
+      </div>
+      <div className="col">
+      {!loading && budgetRows.length > 0 && (
         <>
           <div className="sec-head">
             <h2>카테고리 예산</h2>
@@ -154,6 +158,9 @@ export function Home() {
           </section>
         </>
       )}
+
+      </div>
+      </div>
 
       <button type="button" className="fab" aria-label="기록하기" onClick={() => open()}><Icon name="plus" /></button>
     </main>
