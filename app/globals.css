@@ -290,7 +290,13 @@ button:disabled { opacity: .38; cursor: default; }
 .ag-item .main { flex: 1; min-width: 0; }
 .ag-item .t { font-size: 15px; font-weight: 600; }
 .ag-item .s { font-size: 12px; color: var(--ink3); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ag-item .v { font-size: 15px; font-weight: 600; white-space: nowrap; }
+.ag-item .v { font-size: 15px; font-weight: 600; white-space: nowrap; text-align: right; }
+.ag-item .v small { display: block; font-size: 12px; color: var(--ink3); font-weight: 500; margin-top: 2px; }
+.ag-sub { padding: 12px 0 2px 46px; font-size: 12px; font-weight: 600; color: var(--ink3); border-top: 1px solid var(--line); margin-top: 2px; }
+.kv-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.preview { background: var(--fill); border-radius: 16px; padding: 14px 16px; margin-top: 14px; }
+.preview .plan-row { padding: 7px 0; font-size: 14px; }
+.preview .plan-row.hi .v { font-size: 16px; font-weight: 700; }
 .ag-add { display: flex; align-items: center; gap: 4px; padding: 10px 0 0 46px; font-size: 14px; font-weight: 600; color: var(--brand); border-top: 1px solid var(--line); width: 100%; }
 .ag-add svg { width: 16px; height: 16px; }
 

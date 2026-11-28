@@ -10,6 +10,7 @@
    - `0002_grants.sql` 로그인한 사용자에게 표 권한 (이게 없으면 화면이 계속 로딩돼요)
    - `0003_cron.sql` 밤 기록 알림 예약 (아래 "알림 켜기" 참고. 나중에 해도 돼요)
    - `0004_debt_dividend.sql` 자산에 부채, 배당 목표 설정
+   - `0005_products.sql` 예적금·채권 상품 기록, 통장 사용/미사용
 3. **Authentication > Sign In / Providers > Email**
    - "Confirm email"을 끄면 가입 바로 로그인돼요. 켜 두면 메일 확인 후 로그인.
 4. **Project Settings > API Keys**에서 URL과 Publishable key(또는 anon key)를 복사해 `.env.local`에 넣기. 형식은 [.env.example](.env.example).
@@ -74,6 +75,7 @@ npx web-push generate-vapid-keys
 - [x] 4단계: 통계(월간·연간 꺾은선·카테고리 상세), 자산 탭 기본 / PC 화면
 - [x] 5단계: PWA 설치 + 푸시(밤 기록 알림, 예산 50·75·90%)
 - [x] 8단계: 배당 탭 / 자산에 부채 / 화면 밝기 / 카테고리 순서·세부 지우기
+- [x] 예적금·채권 상품 기록(이율·만기·세금·만기 수령액), 통장 사용/미사용
 - [ ] 6단계: 정기지출
 - [ ] 7단계: 자동기록(붙여넣기, 아이폰 단축어 문자)
 - [ ] 8단계: 배당 탭

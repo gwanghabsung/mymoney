@@ -49,7 +49,15 @@ export function useAccounts() {
     const bal = new Map(balances.map((b) => [b.account_id, Number(b.balance)]));
     return {
       groups,
-      accounts: accounts.map((a) => ({ ...a, opening_balance: Number(a.opening_balance), balance: bal.get(a.id) ?? Number(a.opening_balance) })),
+      accounts: accounts.map((a) => ({
+        ...a,
+        opening_balance: Number(a.opening_balance),
+        rate_pct: a.rate_pct == null ? null : Number(a.rate_pct),
+        monthly_amount: a.monthly_amount == null ? null : Number(a.monthly_amount),
+        closed_amount: a.closed_amount == null ? null : Number(a.closed_amount),
+        tax_pct: Number(a.tax_pct ?? 15.4),
+        balance: bal.get(a.id) ?? Number(a.opening_balance),
+      })),
     };
   });
 }

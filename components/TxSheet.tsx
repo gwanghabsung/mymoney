@@ -64,10 +64,13 @@ function TxForm({ args, onDone }: { args: OpenArgs; onDone: () => void }) {
   const topId = catTouched ? top : (top ?? initialCat.top);
   const subId = catTouched ? sub : (sub ?? initialCat.sub);
 
-  const visibleAccounts = (acc?.accounts ?? []).filter((a) => !a.hidden || a.id === account || a.id === toAccount);
-  const fallbackAccount = readLast(kind) ?? visibleAccounts[0]?.id ?? null;
-  const accountId = account ?? (visibleAccounts.some((a) => a.id === fallbackAccount) ? fallbackAccount : visibleAccounts[0]?.id ?? null);
-  const toAccountId = toAccount ?? visibleAccounts.find((a) => a.id !== accountId)?.id ?? null;
+  // 숨긴 것과 끝낸 상품은 빼고, 안 쓰는 통장은 뒤로 미룬다
+  const selectable = (acc?.accounts ?? []).filter((a) => (!a.hidden && !a.closed_on) || a.id === account || a.id === toAccount);
+  const inUse = selectable.filter((a) => a.active !== false);
+  const preferred = inUse.length ? inUse : selectable;
+  const fallbackAccount = readLast(kind) ?? preferred[0]?.id ?? null;
+  const accountId = account ?? (selectable.some((a) => a.id === fallbackAccount) ? fallbackAccount : preferred[0]?.id ?? null);
+  const toAccountId = toAccount ?? preferred.find((a) => a.id !== accountId)?.id ?? null;
 
   const catKind = kind === "income" ? "income" : "expense";
   const tops = (cats ?? []).filter((c) => c.kind === catKind && !c.parent_id && (!c.hidden || c.id === topId));
@@ -169,8 +172,8 @@ function TxForm({ args, onDone }: { args: OpenArgs; onDone: () => void }) {
         <label className="k" htmlFor="tx-date">날짜</label>
         <span className="v"><input id="tx-date" type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} /></span>
       </div>
-      <AccountRow id="tx-acc" label={kind === "transfer" ? "보내는 곳" : kind === "income" ? "들어온 곳" : "결제수단"} value={accountId} onChange={setAccount} acc={acc} />
-      {kind === "transfer" && <AccountRow id="tx-to" label="받는 곳" value={toAccountId} onChange={setToAccount} acc={acc} />}
+      <AccountRow id="tx-acc" label={kind === "transfer" ? "보내는 곳" : kind === "income" ? "들어온 곳" : "결제수단"} value={accountId} onChange={setAccount} list={selectable} acc={acc} />
+      {kind === "transfer" && <AccountRow id="tx-to" label="받는 곳" value={toAccountId} onChange={setToAccount} list={selectable} acc={acc} />}
       <div className="kv" style={{ marginBottom: 16 }}>
         <label className="k" htmlFor="tx-memo">메모</label>
         <span className="v" style={{ flex: 1 }}>
@@ -194,21 +197,23 @@ function TxForm({ args, onDone }: { args: OpenArgs; onDone: () => void }) {
   );
 }
 
-function AccountRow({ id, label, value, onChange, acc }: {
-  id: string; label: string; value: string | null; onChange: (v: string) => void; acc: ReturnType<typeof useAccounts>["data"];
+function AccountRow({ id, label, value, onChange, list, acc }: {
+  id: string; label: string; value: string | null; onChange: (v: string) => void;
+  list: NonNullable<ReturnType<typeof useAccounts>["data"]>["accounts"]; acc: ReturnType<typeof useAccounts>["data"];
 }) {
   return (
     <div className="kv">
       <label className="k" htmlFor={id}>{label}</label>
       <span className="v">
         <select id={id} value={value ?? ""} onChange={(e) => onChange(e.target.value)}>
-          {!acc?.accounts.length && <option value="">자산 탭에서 계좌를 만들어 주세요</option>}
+          {!list.length && <option value="">자산 탭에서 계좌를 만들어 주세요</option>}
           {acc?.groups.map((g) => {
-            const list = acc.accounts.filter((a) => a.group_id === g.id && (!a.hidden || a.id === value));
-            if (!list.length) return null;
+            const rows = list.filter((a) => a.group_id === g.id)
+              .sort((x, y) => Number(x.active === false) - Number(y.active === false) || x.sort - y.sort);
+            if (!rows.length) return null;
             return (
               <optgroup key={g.id} label={g.name}>
-                {list.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                {rows.map((a) => <option key={a.id} value={a.id}>{a.name}{a.active === false ? " (안 씀)" : ""}</option>)}
               </optgroup>
             );
           })}
