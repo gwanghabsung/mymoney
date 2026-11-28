@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { SWRConfig } from "swr";
+import { SWRConfig, mutate } from "swr";
 import { ReadyContext } from "@/lib/ready";
 import { sb } from "@/lib/supabase";
 import { ToastProvider } from "./ui";
@@ -39,11 +39,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const ready = !!userId && seededFor === userId;
 
+  // 불러오기가 실패하면 화면이 계속 로딩처럼 보이지 않게 위에 이유를 띄운다
+  const [loadError, setLoadError] = useState<string | null>(null);
+
   return (
     <ReadyContext value={ready}>
-      <SWRConfig value={{ revalidateOnFocus: true, dedupingInterval: 2000, keepPreviousData: true }}>
+      <SWRConfig
+        value={{
+          revalidateOnFocus: true, dedupingInterval: 2000, keepPreviousData: true,
+          onError: (e: unknown) => setLoadError(e instanceof Error ? e.message : String(e)),
+          onSuccess: () => setLoadError(null),
+        }}
+      >
         <ToastProvider>
           <TxSheetProvider>
+            {loadError && session && (
+              <div className="load-error" role="alert">
+                <p className="t">데이터를 불러오지 못했어요</p>
+                <p className="s">{explain(loadError)}</p>
+                <button type="button" className="btn m tint" onClick={() => { setLoadError(null); mutate(() => true); }}>다시 불러오기</button>
+              </div>
+            )}
             <div className="app">{children}</div>
             <TabBar />
             {session === null && <div className="login-cover"><Login /></div>}
@@ -52,4 +68,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </SWRConfig>
     </ReadyContext>
   );
+}
+
+function explain(msg: string) {
+  if (/permission denied/i.test(msg)) return "Supabase 표 권한이 없어요. SQL Editor 에서 supabase/migrations/0002_grants.sql 을 실행해 주세요.";
+  if (/does not exist|Could not find/i.test(msg)) return "Supabase 에 표가 없어요. SQL Editor 에서 0001_init.sql 부터 실행해 주세요.";
+  if (/Failed to fetch|NetworkError/i.test(msg)) return "인터넷 연결을 확인해 주세요.";
+  return msg;
 }

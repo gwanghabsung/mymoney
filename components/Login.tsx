@@ -8,7 +8,7 @@ export function Login() {
   const [email, setEmail] = useState("");
   const [pw, setPw] = useState("");
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ text: string; info?: boolean } | null>(null);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -20,10 +20,10 @@ export function Login() {
       mode === "in" ? await auth.signInWithPassword({ email, password: pw }) : await auth.signUp({ email, password: pw });
     setBusy(false);
     if (error) {
-      setMsg(mode === "in" ? "이메일이나 비밀번호가 맞지 않아요." : `계정을 만들지 못했어요. ${error.message}`);
+      setMsg({ text: mode === "in" ? "이메일이나 비밀번호가 맞지 않아요." : `계정을 만들지 못했어요. ${error.message}` });
       return;
     }
-    if (mode === "up" && !data.session) setMsg("메일함에서 확인 링크를 누른 뒤 로그인해 주세요.");
+    if (mode === "up" && !data.session) setMsg({ text: "메일함에서 확인 링크를 누른 뒤 [이미 계정이 있어요]로 로그인해 주세요.", info: true });
   }
 
   return (
@@ -36,7 +36,7 @@ export function Login() {
       <input id="email" className="input" type="email" autoComplete="email" inputMode="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
       <label className="lbl" htmlFor="pw">비밀번호</label>
       <input id="pw" className="input" type="password" autoComplete={mode === "in" ? "current-password" : "new-password"} minLength={6} required value={pw} onChange={(e) => setPw(e.target.value)} />
-      {msg && <p className="err" role="alert">{msg}</p>}
+      {msg && <p className={msg.info ? "cap" : "err"} style={msg.info ? { marginTop: 12, lineHeight: 1.6 } : undefined} role={msg.info ? "status" : "alert"}>{msg.text}</p>}
       <button className="btn primary" type="submit" style={{ marginTop: 24 }} disabled={busy}>
         {busy ? "확인하고 있어요" : mode === "in" ? "로그인하기" : "계정 만들기"}
       </button>

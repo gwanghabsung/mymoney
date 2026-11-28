@@ -160,6 +160,12 @@ create table public.report_promises (
   result text check (result in ('지켰어요','못 지켰어요'))
 );
 
+-- ───────── 권한: 로그인한 사용자만 (어떤 행인지는 아래 RLS 가 정함) ─────────
+-- 새 프로젝트는 표 권한을 자동으로 주지 않아서 직접 준다. anon 에게는 주지 않는다.
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+alter default privileges in schema public grant select, insert, update, delete on tables to authenticated;
+
 -- ───────── RLS: 내 행만 ─────────
 do $$
 declare t text;

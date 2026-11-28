@@ -38,7 +38,7 @@ export function Icon({ name, className, strokeWidth }: { name: string; className
 /** 색 타일 안의 아이콘 */
 export function IconTile({ name, color, small }: { name: string; color: string; small?: boolean }) {
   return (
-    <span className={`ico${small ? " s" : ""}`} style={{ "--c": color } as React.CSSProperties}>
+    <span className={`ico${small ? " sm" : ""}`} style={{ "--c": color } as React.CSSProperties}>
       <Icon name={name} />
     </span>
   );
