@@ -1,0 +1,149 @@
+"use client";
+
+import useSWR, { mutate } from "swr";
+import { useReady } from "./ready";
+import { sb } from "./supabase";
+import { addMonths, monthStart } from "./format";
+import type { Account, AssetGroup, Budget, Category, Total, Tx, TxInput } from "./types";
+
+// ───────── 읽기 ─────────
+
+/** 로그인 준비가 끝나기 전에는 요청하지 않는 useSWR */
+function useData<T>(key: unknown[], fetcher: () => Promise<T>) {
+  const ready = useReady();
+  return useSWR(ready ? key : null, fetcher);
+}
+
+async function must<T>(p: PromiseLike<{ data: T | null; error: { message: string } | null }>): Promise<T> {
+  const { data, error } = await p;
+  if (error) throw new Error(error.message);
+  return data as T;
+}
+
+/** Supabase 한 번 요청은 1000줄까지라 나눠서 모두 받음 */
+async function allRows<T>(make: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>) {
+  const out: T[] = [];
+  for (let from = 0; ; from += 1000) {
+    const rows = await must(make(from, from + 999));
+    out.push(...rows);
+    if (rows.length < 1000) return out;
+  }
+}
+
+export function useCategories() {
+  return useData(["categories"], () =>
+    must<Category[]>(sb().from("categories").select("*").order("sort").order("created_at")),
+  );
+}
+
+export type AccountsData = { groups: AssetGroup[]; accounts: (Account & { balance: number })[] };
+
+export function useAccounts() {
+  return useData(["accounts"], async (): Promise<AccountsData> => {
+    const [groups, accounts, balances] = await Promise.all([
+      must<AssetGroup[]>(sb().from("asset_groups").select("*").order("sort")),
+      must<Account[]>(sb().from("accounts").select("*").order("sort").order("created_at")),
+      must<{ account_id: string; balance: number }[]>(sb().rpc("account_balances")),
+    ]);
+    const bal = new Map(balances.map((b) => [b.account_id, Number(b.balance)]));
+    return {
+      groups,
+      accounts: accounts.map((a) => ({ ...a, opening_balance: Number(a.opening_balance), balance: bal.get(a.id) ?? Number(a.opening_balance) })),
+    };
+  });
+}
+
+/** 한 달 기록 전체 (최신순) */
+export function useMonthTx(month: string) {
+  return useData(["tx", month], () => {
+    const from = monthStart(month).toISOString();
+    const to = monthStart(addMonths(month, 1)).toISOString();
+    return allRows<Tx>((a, b) =>
+      sb().from("transactions").select("*").gte("occurred_at", from).lt("occurred_at", to)
+        .order("occurred_at", { ascending: false }).range(a, b),
+    ).then((rows) => rows.map((r) => ({ ...r, amount: Number(r.amount) })));
+  });
+}
+
+export function useBudgets(month: string) {
+  return useData(["budgets", month], () =>
+    must<Budget[]>(sb().from("budgets").select("*").eq("month", month)).then((rows) =>
+      rows.map((r) => ({ ...r, amount: Number(r.amount) })),
+    ),
+  );
+}
+
+/** [from, to) 달 범위의 달별·카테고리별 합계 */
+export function useTotals(fromMonth: string, toMonthExclusive: string) {
+  return useData(["totals", fromMonth, toMonthExclusive], () =>
+    must<Total[]>(
+      sb().rpc("category_month_totals", { p_from: `${fromMonth}-01`, p_to: `${toMonthExclusive}-01` }),
+    ).then((rows) => rows.map((r) => ({ ...r, total: Number(r.total) }))),
+  );
+}
+
+export function useInboxCount() {
+  return useData(["inbox-count"], async () => {
+    const { count, error } = await sb().from("inbox_items").select("id", { count: "exact", head: true }).eq("status", "pending");
+    if (error) throw new Error(error.message);
+    return count ?? 0;
+  });
+}
+
+// ───────── 쓰기 ─────────
+
+const refreshMoney = () =>
+  mutate((key) => Array.isArray(key) && ["tx", "totals", "accounts"].includes(key[0] as string));
+
+export async function saveTx(input: TxInput) {
+  const { id, ...row } = input;
+  if (id) await must(sb().from("transactions").update(row).eq("id", id).select());
+  else await must(sb().from("transactions").insert(row).select());
+  await refreshMoney();
+}
+
+export async function deleteTx(id: string) {
+  await must(sb().from("transactions").delete().eq("id", id).select());
+  await refreshMoney();
+}
+
+export async function saveCategory(c: Partial<Category> & { name: string; kind: Category["kind"] }) {
+  const { id, ...row } = c;
+  if (id) await must(sb().from("categories").update(row).eq("id", id).select());
+  else await must(sb().from("categories").insert(row).select());
+  await mutate(["categories"]);
+}
+
+export async function saveBudgets(month: string, rows: { category_id: string; amount: number }[]) {
+  const keep = rows.filter((r) => r.amount > 0);
+  const drop = rows.filter((r) => r.amount <= 0).map((r) => r.category_id);
+  if (keep.length)
+    await must(
+      sb().from("budgets").upsert(keep.map((r) => ({ month, ...r })), { onConflict: "user_id,month,category_id" }).select(),
+    );
+  if (drop.length) await must(sb().from("budgets").delete().eq("month", month).in("category_id", drop).select());
+  await mutate(["budgets", month]);
+}
+
+export async function saveAccount(a: Partial<Account> & { name: string; group_id: string }) {
+  const { id, ...row } = a;
+  if (id) await must(sb().from("accounts").update(row).eq("id", id).select());
+  else await must(sb().from("accounts").insert(row).select());
+  await mutate(["accounts"]);
+}
+
+export async function saveGroup(g: Partial<AssetGroup> & { name: string }) {
+  const { id, ...row } = g;
+  if (id) await must(sb().from("asset_groups").update(row).eq("id", id).select());
+  else await must(sb().from("asset_groups").insert(row).select());
+  await mutate(["accounts"]);
+}
+
+// ───────── 계산 도우미 ─────────
+
+/** 세부 카테고리 id -> 큰 카테고리 id */
+export function topOf(cats: Category[] | undefined, id: string | null) {
+  if (!cats || !id) return null;
+  const c = cats.find((x) => x.id === id);
+  return c ? (c.parent_id ?? c.id) : null;
+}

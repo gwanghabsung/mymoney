@@ -1,0 +1,86 @@
+"use client";
+
+import { useAccounts, useCategories } from "@/lib/data";
+import { dateKey, dayLabel, hhmm, won } from "@/lib/format";
+import type { Category, Tx } from "@/lib/types";
+import { IconTile } from "./Icon";
+import { useOpenTx } from "./TxSheet";
+
+export function useTxLabels() {
+  const { data: cats } = useCategories();
+  const { data: acc } = useAccounts();
+  const catById = new Map((cats ?? []).map((c) => [c.id, c]));
+  const accName = (id: string | null) => (id ? acc?.accounts.find((a) => a.id === id)?.name ?? "" : "");
+  return {
+    cats,
+    describe(tx: Tx) {
+      if (tx.kind === "transfer") {
+        return { icon: "arrow-left-right", color: "#5f6e84", title: tx.memo || `${accName(tx.to_account_id)}(으)로`, sub: `이체 · ${accName(tx.account_id)}에서` };
+      }
+      const c = tx.category_id ? catById.get(tx.category_id) : undefined;
+      const top: Category | undefined = c?.parent_id ? catById.get(c.parent_id) : c;
+      const catText = c ? (c.parent_id && top ? `${top.name} · ${c.name}` : c.name) : "카테고리 없음";
+      return {
+        icon: top?.icon ?? "ellipsis",
+        color: top?.color ?? "#6b7688",
+        title: tx.memo || c?.name || "카테고리 없음",
+        sub: [catText, accName(tx.account_id)].filter(Boolean).join(" · "),
+      };
+    },
+  };
+}
+
+export function TxRow({ tx }: { tx: Tx }) {
+  const open = useOpenTx();
+  const { describe } = useTxLabels();
+  const d = describe(tx);
+  const sign = tx.kind === "expense" ? "-" : tx.kind === "income" ? "+" : "";
+  return (
+    <button type="button" className="row" onClick={() => open({ tx })}>
+      <IconTile name={d.icon} color={d.color} />
+      <span className="main">
+        <span className="t">{d.title}</span>
+        <span className="s">{d.sub}</span>
+      </span>
+      <span className={`amt num${tx.kind === "income" ? " inc" : ""}`} style={tx.kind === "transfer" ? { color: "var(--ink3)" } : undefined}>
+        {sign}{won(tx.amount)}원
+        <small>{hhmm(new Date(tx.occurred_at))}</small>
+      </span>
+    </button>
+  );
+}
+
+/** 이체는 수입·지출 합계에 넣지 않는다 */
+export const netOf = (txs: Tx[]) => txs.reduce((a, t) => a + (t.kind === "income" ? t.amount : t.kind === "expense" ? -t.amount : 0), 0);
+
+export function groupByDay(txs: Tx[]) {
+  const map = new Map<string, Tx[]>();
+  for (const t of txs) {
+    const k = dateKey(new Date(t.occurred_at));
+    if (!map.has(k)) map.set(k, []);
+    map.get(k)!.push(t);
+  }
+  return [...map.entries()];
+}
+
+export function DayGroups({ txs, empty }: { txs: Tx[]; empty?: string }) {
+  if (!txs.length) return <p className="empty">{empty ?? "기록이 없어요"}</p>;
+  return (
+    <>
+      {groupByDay(txs).map(([day, list]) => {
+        const net = netOf(list);
+        return (
+          <section key={day}>
+            <div className="day-head">
+              <b>{dayLabel(new Date(`${day}T00:00`))}</b>
+              <span className={`num${net > 0 ? " inc" : ""}`}>{net > 0 ? "+" : net < 0 ? "-" : ""}{won(Math.abs(net))}원</span>
+            </div>
+            <div className="card tight">
+              {list.map((t) => <TxRow key={t.id} tx={t} />)}
+            </div>
+          </section>
+        );
+      })}
+    </>
+  );
+}

@@ -1,0 +1,220 @@
+"use client";
+
+import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { deleteTx, saveTx, useAccounts, useCategories } from "@/lib/data";
+import { dateKey, hhmm, onlyDigits, readKorean, won } from "@/lib/format";
+import type { Kind, Tx } from "@/lib/types";
+import { Icon, IconTile } from "./Icon";
+import { Seg, Sheet, useBusy, useToast } from "./ui";
+
+type OpenArgs = { tx?: Tx; kind?: Kind; date?: Date };
+const Ctx = createContext<(a?: OpenArgs) => void>(() => {});
+/** 어디서든 입력 시트 열기: openTx() / openTx({ tx }) / openTx({ date }) */
+export const useOpenTx = () => useContext(Ctx);
+
+export function TxSheetProvider({ children }: { children: React.ReactNode }) {
+  const [args, setArgs] = useState<OpenArgs | null>(null);
+  const [nonce, setNonce] = useState(0);
+  const open = useCallback((a: OpenArgs = {}) => { setArgs(a); setNonce((n) => n + 1); }, []);
+  const close = useCallback(() => setArgs(null), []);
+  return (
+    <Ctx.Provider value={open}>
+      {children}
+      <Sheet open={!!args} onClose={close} label={args?.tx ? "기록 고치기" : "기록하기"}>
+        {args && <TxForm key={nonce} args={args} onDone={close} />}
+      </Sheet>
+    </Ctx.Provider>
+  );
+}
+
+const KIND_LABEL: Record<Kind, string> = { expense: "지출", income: "수입", transfer: "이체" };
+const lastAccountKey = (k: Kind) => `last-account-${k}`;
+const readLast = (k: Kind) => { try { return localStorage.getItem(lastAccountKey(k)); } catch { return null; } };
+const writeLast = (k: Kind, id: string) => { try { localStorage.setItem(lastAccountKey(k), id); } catch { /* 저장 못 해도 괜찮음 */ } };
+
+function TxForm({ args, onDone }: { args: OpenArgs; onDone: () => void }) {
+  const { data: cats } = useCategories();
+  const { data: acc } = useAccounts();
+  const router = useRouter();
+  const toast = useToast();
+  const { busy, run } = useBusy();
+  const tx = args.tx;
+  const when = tx ? new Date(tx.occurred_at) : (args.date ?? new Date());
+
+  const initialCat = useMemo(() => {
+    if (!tx?.category_id || !cats) return { top: null as string | null, sub: null as string | null };
+    const c = cats.find((x) => x.id === tx.category_id);
+    if (!c) return { top: null, sub: null };
+    return c.parent_id ? { top: c.parent_id, sub: c.id } : { top: c.id, sub: null };
+  }, [tx, cats]);
+
+  const [kind, setKind] = useState<Kind>(tx?.kind ?? args.kind ?? "expense");
+  const [amount, setAmount] = useState(tx?.amount ?? 0);
+  const [top, setTop] = useState<string | null>(null);
+  const [sub, setSub] = useState<string | null>(null);
+  const [catTouched, setCatTouched] = useState(false);
+  const [date, setDate] = useState(dateKey(when));
+  const [account, setAccount] = useState<string | null>(tx?.account_id ?? null);
+  const [toAccount, setToAccount] = useState<string | null>(tx?.to_account_id ?? null);
+  const [memo, setMemo] = useState(tx?.memo ?? "");
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  // 카테고리를 아직 안 건드렸으면 고치려는 기록의 카테고리를 보여 준다
+  const topId = catTouched ? top : (top ?? initialCat.top);
+  const subId = catTouched ? sub : (sub ?? initialCat.sub);
+
+  const visibleAccounts = (acc?.accounts ?? []).filter((a) => !a.hidden || a.id === account || a.id === toAccount);
+  const fallbackAccount = readLast(kind) ?? visibleAccounts[0]?.id ?? null;
+  const accountId = account ?? (visibleAccounts.some((a) => a.id === fallbackAccount) ? fallbackAccount : visibleAccounts[0]?.id ?? null);
+  const toAccountId = toAccount ?? visibleAccounts.find((a) => a.id !== accountId)?.id ?? null;
+
+  const catKind = kind === "income" ? "income" : "expense";
+  const tops = (cats ?? []).filter((c) => c.kind === catKind && !c.parent_id && (!c.hidden || c.id === topId));
+  const subs = (cats ?? []).filter((c) => c.parent_id === topId && (!c.hidden || c.id === subId));
+  const topCat = tops.find((c) => c.id === topId);
+
+  const ready = amount > 0 && (kind === "transfer" ? !!accountId && !!toAccountId && accountId !== toAccountId : !!topId);
+
+  function changeKind(k: Kind) {
+    setKind(k);
+    setTop(null); setSub(null); setCatTouched(true);
+    setAccount(null);
+  }
+
+  async function save() {
+    if (!ready) {
+      toast(amount <= 0 ? "금액을 적어 주세요" : kind === "transfer" ? "보내는 계좌와 받는 계좌를 골라 주세요" : "카테고리를 골라 주세요");
+      return;
+    }
+    const time = tx ? hhmm(new Date(tx.occurred_at)) : hhmm(new Date());
+    const ok = await run(async () => {
+      await saveTx({
+        id: tx?.id,
+        kind,
+        amount,
+        occurred_at: new Date(`${date}T${time}`).toISOString(),
+        category_id: kind === "transfer" ? null : (subId ?? topId),
+        account_id: accountId,
+        to_account_id: kind === "transfer" ? toAccountId : null,
+        memo: memo.trim() || null,
+      });
+    });
+    if (!ok) return;
+    if (accountId) writeLast(kind, accountId);
+    toast(tx ? "고쳤어요" : `${won(amount)}원 ${KIND_LABEL[kind]}${kind === "transfer" ? "를" : "을"} 기록했어요`);
+    onDone();
+  }
+
+  async function remove() {
+    if (!tx) return;
+    if (!confirmDelete) { setConfirmDelete(true); return; }
+    const ok = await run(() => deleteTx(tx.id), "지우지 못했어요. 다시 해 주세요.");
+    if (ok) { toast("지웠어요"); onDone(); }
+  }
+
+  const amountText = amount ? won(amount) : "";
+  const question = kind === "expense" ? "얼마를 썼나요?" : kind === "income" ? "얼마가 들어왔나요?" : "얼마를 옮겼나요?";
+
+  return (
+    <div>
+      <Seg value={kind} onChange={changeKind} options={[["expense", "지출"], ["income", "수입"], ["transfer", "이체"]]} />
+
+      <label className="amount-q" htmlFor="amount" style={{ display: "block" }}>{question}</label>
+      <div className="amount-row num">
+        <span className="amount-wrap">
+          <span className="mirror" aria-hidden>{amountText || "0"}</span>
+          <input
+            id="amount" className="amount-input num" inputMode="numeric" autoComplete="off" placeholder="0" size={1}
+            value={amountText} autoFocus={!tx}
+            onChange={(e) => setAmount(Math.min(onlyDigits(e.target.value), 9_999_999_999))}
+          />
+        </span>
+        <span>원</span>
+      </div>
+      <p className="amount-sub">{readKorean(amount)}</p>
+
+      {kind !== "transfer" && (
+        <>
+          <div className="cat-grid">
+            {tops.map((c) => (
+              <button key={c.id} type="button" className={`cat-cell${c.id === topId ? " on" : ""}`}
+                onClick={() => { setTop(c.id); setSub(null); setCatTouched(true); }}>
+                <IconTile name={c.icon} color={c.color} small />
+                <span>{c.name}</span>
+              </button>
+            ))}
+            <button type="button" className="cat-cell" onClick={() => { onDone(); router.push("/settings/categories"); }}>
+              <IconTile name="plus" color="#5f6e84" small />
+              <span>새로</span>
+            </button>
+          </div>
+          {topCat && subs.length > 0 && (
+            <div className="sub-box">
+              <p className="sub-q">{topCat.name} 안에서 더 나눌까요? <span>안 골라도 돼요</span></p>
+              <div className="sub-chips">
+                {subs.map((s) => (
+                  <button key={s.id} type="button" className={`chip${s.id === subId ? " on" : ""}`}
+                    onClick={() => { setTop(topId); setSub(s.id === subId ? null : s.id); setCatTouched(true); }}>
+                    {s.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      <div className="kv">
+        <label className="k" htmlFor="tx-date">날짜</label>
+        <span className="v"><input id="tx-date" type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} /></span>
+      </div>
+      <AccountRow id="tx-acc" label={kind === "transfer" ? "보내는 곳" : kind === "income" ? "들어온 곳" : "결제수단"} value={accountId} onChange={setAccount} acc={acc} />
+      {kind === "transfer" && <AccountRow id="tx-to" label="받는 곳" value={toAccountId} onChange={setToAccount} acc={acc} />}
+      <div className="kv" style={{ marginBottom: 16 }}>
+        <label className="k" htmlFor="tx-memo">메모</label>
+        <span className="v" style={{ flex: 1 }}>
+          <input id="tx-memo" type="text" placeholder="가게 이름 같은 것" value={memo} maxLength={60} onChange={(e) => setMemo(e.target.value)} />
+        </span>
+      </div>
+
+      {tx ? (
+        <div className="duo-btn">
+          <button type="button" className="btn danger" onClick={remove} disabled={busy}>
+            <Icon name="trash-2" />{confirmDelete ? "정말 지울게요" : "지우기"}
+          </button>
+          <button type="button" className="btn primary" onClick={save}>고친 내용 저장하기</button>
+        </div>
+      ) : (
+        <button type="button" className="btn primary num" onClick={save} aria-disabled={!ready} style={ready ? undefined : { opacity: .38 }}>
+          {amount ? `${won(amount)}원 ${KIND_LABEL[kind]} 기록하기` : `${KIND_LABEL[kind]} 기록하기`}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function AccountRow({ id, label, value, onChange, acc }: {
+  id: string; label: string; value: string | null; onChange: (v: string) => void; acc: ReturnType<typeof useAccounts>["data"];
+}) {
+  return (
+    <div className="kv">
+      <label className="k" htmlFor={id}>{label}</label>
+      <span className="v">
+        <select id={id} value={value ?? ""} onChange={(e) => onChange(e.target.value)}>
+          {!acc?.accounts.length && <option value="">자산 탭에서 계좌를 만들어 주세요</option>}
+          {acc?.groups.map((g) => {
+            const list = acc.accounts.filter((a) => a.group_id === g.id && (!a.hidden || a.id === value));
+            if (!list.length) return null;
+            return (
+              <optgroup key={g.id} label={g.name}>
+                {list.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+              </optgroup>
+            );
+          })}
+        </select>
+        <Icon name="chevron-down" className="chev" />
+      </span>
+    </div>
+  );
+}
