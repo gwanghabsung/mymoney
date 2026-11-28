@@ -5,6 +5,7 @@ import { useReady } from "./ready";
 import { callApi } from "./push-client";
 import { sb } from "./supabase";
 import { addMonths, monthStart } from "./format";
+import type { RecurringRule } from "./recurring";
 import type { Account, AssetGroup, Budget, Category, DividendGoal, Total, Tx, TxInput } from "./types";
 
 // ───────── 읽기 ─────────
@@ -112,6 +113,70 @@ export function useDividendTx(categoryIds: string[]) {
 export async function saveDividendGoal(patch: Partial<DividendGoal>) {
   await must(sb().from("dividend_goal").upsert(patch, { onConflict: "user_id" }).select());
   await mutate(["dividend-goal"]);
+}
+
+export function useRecurring() {
+  return useData(["recurring"], () =>
+    must<RecurringRule[]>(sb().from("recurring_rules").select("*").order("day_of_month"))
+      .then((rows) => rows.map((r) => ({ ...r, amount: Number(r.amount) }))),
+  );
+}
+
+export async function saveRecurring(r: Partial<RecurringRule> & { kind: RecurringRule["kind"]; amount: number; day_of_month: number }) {
+  const { id, ...row } = r;
+  if (id) await must(sb().from("recurring_rules").update(row).eq("id", id).select());
+  else await must(sb().from("recurring_rules").insert(row).select());
+  await mutate(["recurring"]);
+}
+
+export async function deleteRecurring(id: string) {
+  await must(sb().from("recurring_rules").delete().eq("id", id).select());
+  await mutate(["recurring"]);
+}
+
+export type InboxItem = {
+  id: string;
+  source: "sms" | "paste" | "recurring" | "dividend";
+  raw_text: string | null;
+  parsed: {
+    kind?: RecurringRule["kind"]; amount?: number; category_id?: string | null;
+    account_id?: string | null; to_account_id?: string | null; memo?: string | null;
+    occurred_at?: string; rule_id?: string;
+  };
+  status: "pending" | "approved" | "rejected";
+  created_at: string;
+};
+
+export function useInbox(status: InboxItem["status"]) {
+  return useData(["inbox", status], () =>
+    must<InboxItem[]>(sb().from("inbox_items").select("*").eq("status", status).order("created_at", { ascending: false })),
+  );
+}
+
+const refreshInbox = () => mutate((key) => Array.isArray(key) && (key[0] === "inbox" || key[0] === "inbox-count"));
+
+/** 확인 대기 기록을 진짜 기록으로 옮긴다 */
+export async function approveInbox(item: InboxItem) {
+  const p = item.parsed ?? {};
+  await must(sb().from("transactions").insert({
+    kind: p.kind ?? "expense",
+    amount: p.amount ?? 0,
+    occurred_at: p.occurred_at ?? new Date().toISOString(),
+    category_id: p.category_id ?? null,
+    account_id: p.account_id ?? null,
+    to_account_id: p.to_account_id ?? null,
+    memo: p.memo ?? null,
+    source: item.source,
+  }).select());
+  // 금액을 고쳐 넣었으면 그 값으로 남긴다 (기록했어요 목록이 실제와 맞도록)
+  await must(sb().from("inbox_items").update({ status: "approved", parsed: p }).eq("id", item.id).select());
+  await refreshMoney();
+  await refreshInbox();
+}
+
+export async function rejectInbox(id: string) {
+  await must(sb().from("inbox_items").update({ status: "rejected" }).eq("id", id).select());
+  await refreshInbox();
 }
 
 export type Settings = {

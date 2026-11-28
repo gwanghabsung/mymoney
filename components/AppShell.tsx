@@ -5,7 +5,7 @@ import type { Session } from "@supabase/supabase-js";
 import { SWRConfig, mutate } from "swr";
 import { ReadyContext } from "@/lib/ready";
 import { sb } from "@/lib/supabase";
-import { registerSW } from "@/lib/push-client";
+import { callApi, registerSW } from "@/lib/push-client";
 import { ToastProvider } from "./ui";
 import { TxSheetProvider } from "./TxSheet";
 import { TabBar } from "./TabBar";
@@ -42,6 +42,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [userId]);
 
   const ready = !!userId && seededFor === userId;
+
+  // 앱을 열 때 밀린 정기지출을 채운다 (예약 작업을 안 걸어 뒀어도 기록되게)
+  useEffect(() => {
+    if (!ready) return;
+    callApi("/api/recurring/run")
+      .then(() => mutate((key) => Array.isArray(key) && ["tx", "totals", "accounts", "inbox", "inbox-count"].includes(key[0] as string)))
+      .catch((e) => console.warn("recurring", e));
+  }, [ready]);
 
   // 불러오기가 실패하면 화면이 계속 로딩처럼 보이지 않게 위에 이유를 띄운다
   const [loadError, setLoadError] = useState<string | null>(null);

@@ -322,6 +322,21 @@ button:disabled { opacity: .38; cursor: default; }
 .load-error .s { font-size: 13px; color: var(--ink2); line-height: 1.5; grid-column: 1; }
 .load-error .btn { grid-column: 2; grid-row: 1 / span 2; }
 
+/* 자동기록 카드 */
+.inbox-card { background: var(--surface); border-radius: 24px; padding: 18px; box-shadow: var(--shadow-sm); margin-bottom: 12px; }
+.inbox-card .src { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--ink2); }
+.inbox-card .src svg { width: 15px; height: 15px; flex: none; }
+.inbox-card .src .time { margin-left: auto; font-weight: 500; color: var(--ink3); white-space: nowrap; }
+.inbox-card .raw { margin-top: 10px; background: var(--fill); border-radius: 12px; padding: 10px 12px; font-size: 12.5px; line-height: 1.55; color: var(--ink2); }
+.inbox-card .parsed { display: flex; align-items: center; gap: 12px; margin: 14px 0 2px; }
+.inbox-card .parsed .main { flex: 1; min-width: 0; }
+.inbox-card .parsed .t { display: block; font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.inbox-card .parsed .s { display: block; font-size: 13px; color: var(--ink3); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.inbox-card .amt { font-size: 18px; font-weight: 700; white-space: nowrap; }
+.amt-edit { display: inline-flex; align-items: center; gap: 1px; font-size: 17px; font-weight: 700; background: var(--fill); border-radius: 12px; padding: 8px 10px; }
+.amt-edit input { width: 5.5em; border: 0; background: none; outline: none; text-align: right; font: inherit; }
+.amt-edit input:focus { color: var(--brand); }
+
 /* 업데이트 기록 */
 .log-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .log-list { margin: 10px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }

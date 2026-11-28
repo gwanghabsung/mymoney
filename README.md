@@ -11,6 +11,7 @@
    - `0003_cron.sql` 밤 기록 알림 예약 (아래 "알림 켜기" 참고. 나중에 해도 돼요)
    - `0004_debt_dividend.sql` 자산에 부채, 배당 목표 설정
    - `0005_products.sql` 예적금·채권 상품 기록, 통장 사용/미사용
+   - `0006_recurring_cron.sql` 정기지출 자동 기록 예약 (0003 을 먼저 해야 해요)
 3. **Authentication > Sign In / Providers > Email**
    - "Confirm email"을 끄면 가입 바로 로그인돼요. 켜 두면 메일 확인 후 로그인.
 4. **Project Settings > API Keys**에서 URL과 Publishable key(또는 anon key)를 복사해 `.env.local`에 넣기. 형식은 [.env.example](.env.example).
@@ -62,6 +63,15 @@ npx web-push generate-vapid-keys
 
 새 기능을 올릴 때마다 [lib/changelog.ts](lib/changelog.ts) 맨 위에 날짜와 요약을 한 칸 더해요. 앱의 **설정 > 업데이트 기록**에서 바로 볼 수 있어요.
 
+## 정기지출
+
+**설정 > 정기지출**에서 월세·구독처럼 매달 나가는 돈을 만들어 둬요.
+
+- **바로 기록**: 그날 알아서 기록돼요. 금액이 늘 같은 것에 좋아요.
+- **확인 후**: 관리비처럼 금액이 달마다 다를 때. **자동기록**에서 금액을 고쳐 넣어요.
+- 31일처럼 없는 날은 그달 말일에 기록해요.
+- 앱을 열 때 밀린 달을 채워요(최대 12번). 앱을 안 열어도 되게 하려면 [0006_recurring_cron.sql](supabase/migrations/0006_recurring_cron.sql)을 실행해 매일 새벽 5시 예약을 걸어 두세요.
+
 ## 보안 메모
 
 - 브라우저에 들어가는 키(`NEXT_PUBLIC_*`)는 공개돼도 되는 키예요. 데이터는 모든 표에 켠 RLS(내 `user_id` 행만)가 지켜요.
@@ -76,7 +86,7 @@ npx web-push generate-vapid-keys
 - [x] 5단계: PWA 설치 + 푸시(밤 기록 알림, 예산 50·75·90%)
 - [x] 8단계: 배당 탭 / 자산에 부채 / 화면 밝기 / 카테고리 순서·세부 지우기
 - [x] 예적금·채권 상품 기록(이율·만기·세금·만기 수령액), 통장 사용/미사용
-- [ ] 6단계: 정기지출
+- [x] 6단계: 정기지출(월반복, 바로 기록·확인 후), 자동기록 확인 화면
 - [ ] 7단계: 자동기록(붙여넣기, 아이폰 단축어 문자)
 - [ ] 8단계: 배당 탭
 - [ ] 9단계: AI 월간 리포트(Gemini)

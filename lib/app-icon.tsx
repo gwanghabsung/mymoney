@@ -1,23 +1,38 @@
 import { ImageResponse } from "next/og";
 
 /**
- * 앱 아이콘: 네이비 바탕에 흰 지갑(Lucide wallet 모양). 홈 화면·알림·탭 아이콘이 모두 이 그림을 쓴다.
- * rounded 가 false 면 꽉 찬 사각형(아이폰은 모서리를 알아서 둥글게 자르고, maskable 아이콘도 꽉 차야 한다).
+ * 가계부 마크: 원화 ₩ 의 가로 두 줄이 장부의 괘선이 되도록 그렸다.
+ * - ₩ 를 만드는 것도 가로 두 줄, 장부를 장부로 보이게 하는 것도 가로 줄이라 하나로 겹쳤다.
+ * - 줄은 W 보다 좌우로 더 뻗어 나가 장부 한 쪽처럼 읽힌다.
+ * - 선 하나 굵기로만 그려 48px 에서도 뭉치지 않는다.
  */
-export function appIcon(size: number, rounded = false) {
-  const glyph = Math.round(size * 0.52);
+export function Mark({ size, color = "#ffffff" }: { size: number; color?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 100 100" fill="none"
+      stroke={color} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M17 23 L33 77 L50 33 L67 77 L83 23" strokeWidth={11} />
+      <path d="M9 47 L91 47" strokeWidth={8} />
+      <path d="M9 63 L91 63" strokeWidth={8} />
+    </svg>
+  );
+}
+
+/**
+ * 앱 아이콘 PNG.
+ * - rounded: 브라우저 탭처럼 모서리를 직접 둥글게 해야 할 때 (아이폰·안드로이드는 알아서 자른다)
+ * - safe: maskable 용. 기기가 동그랗게 잘라도 마크가 안 잘리게 더 작게 그린다
+ */
+export function appIcon(size: number, opts: { rounded?: boolean; safe?: boolean } = {}) {
+  const glyph = Math.round(size * (opts.safe ? 0.44 : 0.58));
   return new ImageResponse(
     (
       <div
         style={{
           width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center",
-          background: "#1e3a64", borderRadius: rounded ? Math.round(size * 0.22) : 0,
+          background: "#1e3a64", borderRadius: opts.rounded ? Math.round(size * 0.22) : 0,
         }}
       >
-        <svg width={glyph} height={glyph} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-          <path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" />
-          <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" />
-        </svg>
+        <Mark size={glyph} />
       </div>
     ),
     { width: size, height: size },

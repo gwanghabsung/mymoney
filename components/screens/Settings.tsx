@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { useBudgets, useCategories } from "@/lib/data";
+import { useBudgets, useCategories, useRecurring } from "@/lib/data";
 import { monthKey, monthLabel, won } from "@/lib/format";
 import { sb } from "@/lib/supabase";
 import { CHANGELOG } from "@/lib/changelog";
@@ -28,6 +28,7 @@ export function Settings() {
   const month = monthKey(new Date());
   const { data: budgets } = useBudgets(month);
   const { data: cats } = useCategories();
+  const { data: recurring } = useRecurring();
   const total = (budgets ?? []).reduce((a, b) => a + b.amount, 0);
   const tops = (cats ?? []).filter((c) => !c.parent_id && !c.hidden);
   const exp = tops.filter((c) => c.kind === "expense").length;
@@ -50,10 +51,12 @@ export function Settings() {
           <span className="v">지출 {exp} · 수입 {inc}</span>
           <Icon name="chevron-right" className="chev" />
         </Link>
-        <div className="row" aria-disabled>
+        <Link className="row" href="/settings/recurring">
           <IconTile name="repeat" color="#7a5fb0" small />
-          <span className="main"><span className="t">정기지출</span><span className="s">다음 단계에서 열려요</span></span>
-        </div>
+          <span className="main"><span className="t">정기지출</span></span>
+          <span className="v num">{recurring ? `${recurring.filter((r) => r.active).length}개` : ""}</span>
+          <Icon name="chevron-right" className="chev" />
+        </Link>
       </div>
       <NotifySettings />
       <p className="set-title">화면</p>
