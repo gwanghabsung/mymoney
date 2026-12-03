@@ -176,3 +176,45 @@ export type Report = {
   rewrite_count: number;
   created_at: string;
 };
+
+// ───────── AI 자산 분배 진단 ─────────
+
+/** 코드가 세어 AI 에게 보내는 숫자. AI 는 이 숫자만 쓴다 */
+export type AssetReviewInput = {
+  made_on: string;
+  age: number | null;
+  net_worth: number;
+  asset_total: number;
+  debt_total: number;
+  /** 그룹마다 얼마가 들어 있는지와 자산에서 차지하는 비율 */
+  groups: { name: string; role: "현금성" | "상품" | "종목" | "그 밖" | "빚"; amount: number; pct: number }[];
+  /** 바로 꺼내 쓸 수 있는 돈 (통장·현금 그룹 합계) */
+  cash: number;
+  /** 비상금이 한 달 지출의 몇 달치인지 */
+  cash_months: number | null;
+  monthly_income: number;
+  monthly_spend_avg3: number;
+  monthly_saving: number;
+  monthly_fixed: number;
+  products: { label: string; count: number; amount: number; avg_rate_pct: number | null }[];
+  stocks: { value: number; cost: number; gain_pct: number; planned_dividend_year: number } | null;
+  goal: { amount: number; left: number; months_left: number | null; need_monthly: number | null } | null;
+  base_rate_pct: number;
+};
+
+export type AssetReviewOutput = {
+  headline: string;
+  summary: string;
+  good: { title: string; detail: string }[];
+  risks: { title: string; fact: string; why: string; fix: string }[];
+  moves: { text: string; why: string }[];
+  closing: string;
+};
+
+export type AssetReview = {
+  id: string;
+  input: AssetReviewInput;
+  output: AssetReviewOutput;
+  model: string;
+  created_at: string;
+};

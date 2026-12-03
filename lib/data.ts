@@ -8,7 +8,7 @@ import { holdingStat } from "./stock";
 import { addMonths, monthStart } from "./format";
 import type { RecurringRule } from "./recurring";
 import type {
-  Account, AssetGroup, Budget, CatKind, Category, DividendGoal, Holding, Report, Total, Trade, Tx, TxInput,
+  Account, AssetGroup, AssetReview, Budget, CatKind, Category, DividendGoal, Holding, Report, Total, Trade, Tx, TxInput,
 } from "./types";
 
 // ───────── 읽기 ─────────
@@ -302,6 +302,8 @@ export type Settings = {
   birth_year: number | null;
   goal_amount: number;
   goal_label: string | null;
+  /** 언제까지 모으고 싶은지 (그달 1일로 둔다) */
+  goal_date: string | null;
   monthly_income: number;
   joined_on: string;
 };
@@ -309,7 +311,7 @@ export type Settings = {
 export function useSettings() {
   return useData(["settings"], () => must<Settings | null>(sb().from("settings").select(
       "budget_alerts, thresholds, nightly_reminder, reminder_hour, inbox_alert, report_alert, webhook_token, base_rate_pct, usd_krw,"
-      + " nickname, birth_year, goal_amount, goal_label, monthly_income, joined_on",
+      + " nickname, birth_year, goal_amount, goal_label, goal_date, monthly_income, joined_on",
     ).maybeSingle()));
 }
 
@@ -337,6 +339,20 @@ export async function makeReport(month: string, rewrite = false) {
   await callApi("/api/report/run", { month, rewrite });
   await mutate(["report", month]);
   await mutate(["report-months"]);
+}
+
+/** 가장 최근 자산 분배 진단 하나 */
+export function useAssetReview() {
+  return useData(["asset-review"], () =>
+    must<AssetReview | null>(
+      sb().from("asset_reviews").select("*").order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    ));
+}
+
+/** AI 에게 자산 분배를 봐 달라고 한다 */
+export async function makeAssetReview() {
+  await callApi("/api/assets/review");
+  await mutate(["asset-review"]);
 }
 
 export function useInboxCount() {

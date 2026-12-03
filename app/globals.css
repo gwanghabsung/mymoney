@@ -383,6 +383,10 @@ button:disabled { opacity: .38; cursor: default; }
 @media (prefers-reduced-motion: no-preference) { .fold { animation: fold .18s var(--ease-out) both; } }
 @keyframes fold { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 
+/* AI 자산 진단: 아직 안 봤을 때 */
+.ar-empty { display: flex; align-items: center; gap: 12px; }
+.ar-empty > .btn { flex: none; }
+
 /* 마이페이지 */
 .me-hero { display: flex; align-items: center; gap: 14px; }
 .me-hero .me-name { font-size: 20px; font-weight: 700; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

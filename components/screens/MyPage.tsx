@@ -5,7 +5,7 @@ import {
   monthlySavingOf, netWorthOf, saveSettings, topOf, useAccounts, useBudgets, useCategories, useHoldings,
   useRecurring, useSettings,
 } from "@/lib/data";
-import { josa, monthKey, monthLabel, onlyDigits, readKorean, won } from "@/lib/format";
+import { josa, monthKey, monthLabel, onlyDigits, parseMonth, readKorean, won } from "@/lib/format";
 import { USD_KRW_DEFAULT } from "@/lib/stock";
 import { Icon, IconTile } from "../Icon";
 import { Bar, Sheet, Skeleton, useBusy, useToast } from "../ui";
@@ -43,6 +43,12 @@ export function MyPage() {
   const goal = Number(s.goal_amount ?? 0);
   const left = Math.max(0, goal - net);
   const goalPct = goal > 0 ? Math.min(100, (net / goal) * 100) : 0;
+
+  // 기한을 정했으면 거기까지 매달 얼마씩 모아야 하는지 낸다
+  const due = s.goal_date ? parseMonth(s.goal_date.slice(0, 7)) : null;
+  const now = new Date();
+  const monthsLeft = due ? (due.y - now.getFullYear()) * 12 + (due.m - 1 - now.getMonth()) : null;
+  const needMonthly = monthsLeft !== null && monthsLeft > 0 ? left / monthsLeft : null;
 
   const income = Number(s.monthly_income ?? 0);
   const saving = monthlySavingOf(acc);
@@ -91,10 +97,39 @@ export function MyPage() {
                 <div className="hr" style={{ margin: "16px 0 6px" }} />
                 <div className="plan-row num"><span className="k">지금 순자산</span><span className="v">{won(net)}원</span></div>
                 <div className="plan-row num"><span className="k">목표</span><span className="v">{won(goal)}원</span></div>
+                {due && (
+                  <div className="plan-row num"><span className="k">목표 날짜</span>
+                    <span className="v">
+                      {due.y}년 {due.m}월
+                      {monthsLeft !== null && (
+                        <span className="faint" style={{ marginLeft: 6 }}>
+                          {monthsLeft > 0 ? `${monthsLeft}개월 남음` : monthsLeft === 0 ? "이번 달" : "지났어요"}
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                )}
+                {left > 0 && needMonthly !== null && (
+                  <div className="plan-row num"><span className="k">매달 모아야 하는 돈</span>
+                    <span className="v"><b>{won(needMonthly)}원</b></span>
+                  </div>
+                )}
                 {saving > 0 && left > 0 && (
                   <div className="plan-row num"><span className="k">지금 저축 속도라면</span>
                     <span className="v">{Math.ceil(left / saving)}개월 뒤</span>
                   </div>
+                )}
+                {left > 0 && needMonthly !== null && saving > 0 && (
+                  <p className={`cap-s num${saving >= needMonthly ? " inc" : " danger"}`} style={{ marginTop: 10, lineHeight: 1.6 }}>
+                    {saving >= needMonthly
+                      ? `지금 속도면 ${Math.max(0, monthsLeft! - Math.ceil(left / saving))}개월 일찍 닿아요`
+                      : `기한을 맞추려면 매달 ${won(needMonthly - saving)}원을 더 모아야 해요`}
+                  </p>
+                )}
+                {left > 0 && monthsLeft !== null && monthsLeft <= 0 && (
+                  <p className="cap-s danger" style={{ marginTop: 10, lineHeight: 1.6 }}>
+                    목표 날짜가 지났어요. 날짜를 다시 정하거나 목표를 손봐 주세요.
+                  </p>
                 )}
               </>
             ) : (
@@ -161,21 +196,36 @@ export function MyPage() {
       </div>
 
       <Sheet open={editing} onClose={() => setEditing(false)} label="내 정보">
-        {editing && <ProfileForm s={s} onDone={() => setEditing(false)} />}
+        {editing && <ProfileForm s={s} net={net} onDone={() => setEditing(false)} />}
       </Sheet>
     </main>
   );
 }
 
-function ProfileForm({ s, onDone }: { s: NonNullable<ReturnType<typeof useSettings>["data"]>; onDone: () => void }) {
+function ProfileForm({ s, net, onDone }: {
+  s: NonNullable<ReturnType<typeof useSettings>["data"]>; net: number; onDone: () => void;
+}) {
   const year = new Date().getFullYear();
   const [name, setName] = useState(s.nickname ?? "");
   const [age, setAge] = useState(s.birth_year ? String(year - s.birth_year + 1) : "");
   const [income, setIncome] = useState(Number(s.monthly_income ?? 0));
   const [goal, setGoal] = useState(Number(s.goal_amount ?? 0));
   const [label, setLabel] = useState(s.goal_label ?? "");
+  const [due, setDue] = useState(s.goal_date ? s.goal_date.slice(0, 7) : "");
   const { run, busy } = useBusy();
   const toast = useToast();
+
+  // 기한을 정하면 매달 얼마씩인지 바로 보여 준다
+  const now = new Date();
+  const left = Math.max(0, goal - net);
+  const months = due ? (parseMonth(due).y - now.getFullYear()) * 12 + (parseMonth(due).m - 1 - now.getMonth()) : 0;
+  const dueHint = !due
+    ? "정하면 그때까지 매달 얼마씩 모아야 하는지 내 드려요."
+    : months <= 0
+      ? "이번 달이거나 지난 달이에요. 앞으로 날짜를 골라 주세요."
+      : left > 0
+        ? `${months}개월 남았어요. 남은 ${won(left)}원을 채우려면 매달 ${won(left / months)}원씩이에요.`
+        : "목표를 이미 채웠어요.";
 
   async function save() {
     const n = Number(age);
@@ -186,6 +236,7 @@ function ProfileForm({ s, onDone }: { s: NonNullable<ReturnType<typeof useSettin
       monthly_income: income,
       goal_amount: goal,
       goal_label: label.trim() || null,
+      goal_date: due ? `${due}-01` : null,
     }));
     if (ok) { toast(name.trim() ? `${josa(name.trim(), "을", "를")} 저장했어요` : "저장했어요"); onDone(); }
   }
@@ -219,6 +270,13 @@ function ProfileForm({ s, onDone }: { s: NonNullable<ReturnType<typeof useSettin
       <input id="me-goal" className="input num" inputMode="numeric" value={goal ? won(goal) : ""} placeholder="100,000,000"
         onChange={(e) => setGoal(Math.min(onlyDigits(e.target.value), 999_999_999_999))} />
       <p className="cap-s num" style={{ marginTop: 8 }}>{goal > 0 ? `${readKorean(goal)}을 모으는 게 목표예요` : "순자산이 이만큼 되면 목표를 채운 거예요"}</p>
+
+      <label className="lbl" htmlFor="me-due">언제까지 <span style={{ color: "var(--ink3)" }}>(안 정해도 돼요)</span></label>
+      <input id="me-due" className="input" type="month" value={due} min={monthKey(new Date())}
+        onChange={(e) => setDue(e.target.value)} />
+      <p className="cap-s" style={{ marginTop: 8, lineHeight: 1.55 }}>
+        {dueHint}
+      </p>
 
       <label className="lbl" htmlFor="me-label">목표 이름 <span style={{ color: "var(--ink3)" }}>(안 적어도 돼요)</span></label>
       <input id="me-label" className="input" value={label} maxLength={20} placeholder="예: 전세 보증금"

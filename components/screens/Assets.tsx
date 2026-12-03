@@ -13,6 +13,7 @@ import type { AssetGroup, ProductType } from "@/lib/types";
 import { Icon, IconTile, PICKABLE_COLORS } from "../Icon";
 import { IconPicker } from "../IconPicker";
 import { Seg, Sheet, Skeleton, Switch, useBusy, useToast } from "../ui";
+import { AssetReviewBanner } from "./AssetReview";
 
 type Acc = AccountsData["accounts"][number];
 type Editing = { type: "account"; groupId: string; acc?: Acc } | { type: "group"; group?: AssetGroup } | null;
@@ -86,6 +87,8 @@ export function Assets() {
           </>
         )}
       </section>
+
+      <AssetReviewBanner />
 
       <div className="groups">
         {data.groups.map((g) => {
