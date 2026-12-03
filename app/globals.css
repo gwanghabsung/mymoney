@@ -42,7 +42,8 @@
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
-html { -webkit-text-size-adjust: 100%; }
+/* 두 번 톡 쳐서 커지는 것과 손가락으로 벌려 커지는 것을 막는다 (설치한 앱처럼 쓰려고) */
+html { -webkit-text-size-adjust: 100%; touch-action: manipulation; }
 body {
   font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
   background: var(--bg); color: var(--ink); word-break: keep-all; -webkit-font-smoothing: antialiased;
@@ -50,6 +51,10 @@ body {
 }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 input, select, textarea { font: inherit; color: inherit; }
+/* 손가락 화면에서는 글씨가 16px 보다 작은 칸을 누르면 아이폰이 화면을 확대한다. 그래서 바닥을 16px 로 둔다 */
+@media (pointer: coarse) {
+  input, select, textarea { font-size: max(16px, 1em); }
+}
 a { color: inherit; text-decoration: none; }
 .num { font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
 :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 8px; }
@@ -217,7 +222,7 @@ button:disabled { opacity: .38; cursor: default; }
 .kv { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 0; border-top: 1px solid var(--line); font-size: 15px; min-height: 52px; }
 .kv .k { color: var(--ink2); flex: none; }
 .kv .v { font-weight: 600; display: flex; align-items: center; gap: 8px; justify-content: flex-end; min-width: 0; }
-.kv input, .kv select { border: 0; background: none; font-weight: 600; text-align: right; outline: none; min-width: 0; }
+.kv input, .kv select { border: 0; background: none; font-size: 16px; font-weight: 600; text-align: right; outline: none; min-width: 0; }
 /* 펼친 목록은 왼쪽 정렬 (닫혀 있을 때는 오른쪽에 붙은 채로) */
 .kv select option, .kv select optgroup { text-align: left; }
 .kv select { appearance: none; -webkit-appearance: none; padding-right: 2px; direction: rtl; }
@@ -382,6 +387,10 @@ button:disabled { opacity: .38; cursor: default; }
 .fold { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 4px; }
 @media (prefers-reduced-motion: no-preference) { .fold { animation: fold .18s var(--ease-out) both; } }
 @keyframes fold { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+
+/* 전에 쓴 메모 추천 */
+.memo-hint { margin: 10px 0 16px; }
+.memo-hint .chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* AI 자산 진단: 아직 안 봤을 때 */
 .ar-empty { display: flex; align-items: center; gap: 12px; }

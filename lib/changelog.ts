@@ -6,6 +6,15 @@ export type Release = { date: string; title: string; items: string[] };
 
 export const CHANGELOG: Release[] = [
   {
+    date: "2026-12-04",
+    title: "메모 말 추천, 달러 배당, 확대 막기",
+    items: [
+      "메모를 칠 때 전에 적어 둔 말을 골라 줘요. '닭'만 쳐도 아래에 '닭가슴살'이 나와요.",
+      "배당금을 달러로도 적을 수 있어요. 달러로 치면 환율로 바꿔 원으로 저장해요.",
+      "휴대폰에서 입력 칸을 누를 때 화면이 멋대로 커지던 걸 막았어요. 두 번 톡 치거나 손가락으로 벌려도 안 커져요.",
+    ],
+  },
+  {
     date: "2026-11-29",
     title: "목표 기한, AI 자산 분배 진단",
     items: [

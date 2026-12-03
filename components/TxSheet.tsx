@@ -1,11 +1,15 @@
 "use client";
 
-import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { deleteTx, saveTx, spendableAccounts, useAccounts, useCategories, useDividendGoal, useHoldings } from "@/lib/data";
+import {
+  deleteTx, saveTx, spendableAccounts, useAccounts, useCategories, useDividendGoal, useHoldings, useMemoHints,
+  useSettings,
+} from "@/lib/data";
 import { dividendCats } from "@/lib/dividend";
 import { dateKey, hhmm, onlyDigits, readKorean, won } from "@/lib/format";
 import type { Holding, Kind, Tx } from "@/lib/types";
+import { USD_KRW_DEFAULT } from "@/lib/stock";
 import { Icon, IconTile } from "./Icon";
 import { Seg, Sheet, useBusy, useToast } from "./ui";
 
@@ -39,11 +43,22 @@ const lastAccountKey = (k: Kind) => `last-account-${k}`;
 const readLast = (k: Kind) => { try { return localStorage.getItem(lastAccountKey(k)); } catch { return null; } };
 const writeLast = (k: Kind, id: string) => { try { localStorage.setItem(lastAccountKey(k), id); } catch { /* 저장 못 해도 괜찮음 */ } };
 
+/** 글자를 칠 때마다 찾지 않게 조금 기다린다 */
+function useDebounced(value: string, ms = 250) {
+  const [out, setOut] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setOut(value), ms);
+    return () => clearTimeout(t);
+  }, [value, ms]);
+  return out;
+}
+
 function TxForm({ args, onDone }: { args: OpenArgs; onDone: () => void }) {
   const { data: cats } = useCategories();
   const { data: acc } = useAccounts();
   const { data: goal } = useDividendGoal();
   const { data: holdings } = useHoldings();
+  const { data: settings } = useSettings();
   const router = useRouter();
   const toast = useToast();
   const { busy, run } = useBusy();
@@ -69,6 +84,12 @@ function TxForm({ args, onDone }: { args: OpenArgs; onDone: () => void }) {
   const [toAccount, setToAccount] = useState<string | null>(tx?.to_account_id ?? null);
   const [memo, setMemo] = useState(tx?.memo ?? draft?.memo ?? "");
   const [holding, setHolding] = useState<string | null>(tx?.holding_id ?? null);
+  // 전에 적어 둔 메모에서 골라 준다 ("닭" 만 쳐도 "닭가슴살")
+  const { data: hints } = useMemoHints(useDebounced(memo), kind);
+  // 달러로 들어온 배당은 달러로 적고 환율로 바꿔 저장한다
+  const [usdOn, setUsdOn] = useState(false);
+  const [usdText, setUsdText] = useState("");
+  const rate = Number(settings?.usd_krw ?? USD_KRW_DEFAULT);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   // 카테고리를 아직 안 건드렸으면 고치려는 기록의 카테고리를 보여 준다
@@ -102,6 +123,7 @@ function TxForm({ args, onDone }: { args: OpenArgs; onDone: () => void }) {
     setTop(null); setSub(null); setCatTouched(true);
     setAccount(null);
     setHolding(null);
+    setUsdOn(false); setUsdText("");
   }
 
   async function save() {
@@ -137,8 +159,20 @@ function TxForm({ args, onDone }: { args: OpenArgs; onDone: () => void }) {
     if (ok) { toast("지웠어요"); onDone(); }
   }
 
-  const amountText = amount ? won(amount) : "";
+  const usdMode = pickHolding && usdOn;
+  const amountText = usdMode ? usdText : amount ? won(amount) : "";
   const question = kind === "expense" ? "얼마를 썼나요?" : kind === "income" ? "얼마가 들어왔나요?" : "얼마를 옮겼나요?";
+
+  /** 달러로 치면 환율로 바꿔 원으로 저장한다 */
+  function typeUsd(v: string) {
+    const clean = v.replace(/[^\d.]/g, "").slice(0, 12);
+    setUsdText(clean);
+    setAmount(Math.min(Math.round((Number(clean) || 0) * rate), 9_999_999_999));
+  }
+  function toUsd(on: boolean) {
+    setUsdOn(on);
+    if (on) setUsdText(amount ? (amount / rate).toFixed(2) : "");
+  }
 
   return (
     <div>
@@ -149,14 +183,26 @@ function TxForm({ args, onDone }: { args: OpenArgs; onDone: () => void }) {
         <span className="amount-wrap">
           <span className="mirror" aria-hidden>{amountText || "0"}</span>
           <input
-            id="amount" className="amount-input num" inputMode="numeric" autoComplete="off" placeholder="0" size={1}
-            value={amountText} autoFocus={!tx}
-            onChange={(e) => setAmount(Math.min(onlyDigits(e.target.value), 9_999_999_999))}
+            id="amount" className="amount-input num" inputMode={usdMode ? "decimal" : "numeric"} autoComplete="off"
+            placeholder="0" size={1} value={amountText} autoFocus={!tx}
+            onChange={(e) => (usdMode
+              ? typeUsd(e.target.value)
+              : setAmount(Math.min(onlyDigits(e.target.value), 9_999_999_999)))}
           />
         </span>
-        <span>원</span>
+        <span>{usdMode ? "달러" : "원"}</span>
       </div>
-      <p className="amount-sub">{readKorean(amount)}</p>
+      <p className="amount-sub num">
+        {usdMode
+          ? (amount > 0 ? `${won(amount)}원 · 환율 ${won(rate)}원` : `환율 ${won(rate)}원으로 바꿔 적어요`)
+          : readKorean(amount)}
+      </p>
+      {pickHolding && (
+        <div style={{ margin: "4px 0 2px" }}>
+          <Seg value={usdOn ? "usd" : "krw"} onChange={(v) => toUsd(v === "usd")}
+            options={[["krw", "원으로"], ["usd", "달러로"]]} />
+        </div>
+      )}
 
       {kind !== "transfer" && (
         <>
@@ -218,12 +264,22 @@ function TxForm({ args, onDone }: { args: OpenArgs; onDone: () => void }) {
       </div>
       <AccountRow id="tx-acc" label={kind === "transfer" ? "보내는 곳" : kind === "income" ? "들어온 곳" : "결제수단"} value={accountId} onChange={setAccount} list={payable} acc={acc} />
       {kind === "transfer" && <AccountRow id="tx-to" label="받는 곳" value={toAccountId} onChange={setToAccount} list={selectable} acc={acc} />}
-      <div className="kv" style={{ marginBottom: 16 }}>
+      <div className="kv" style={{ marginBottom: hints?.length ? 0 : 16 }}>
         <label className="k" htmlFor="tx-memo">메모</label>
         <span className="v" style={{ flex: 1 }}>
-          <input id="tx-memo" type="text" placeholder="가게 이름 같은 것" value={memo} maxLength={60} onChange={(e) => setMemo(e.target.value)} />
+          <input id="tx-memo" type="text" placeholder="가게 이름 같은 것" value={memo} maxLength={60} autoComplete="off"
+            onChange={(e) => setMemo(e.target.value)} />
         </span>
       </div>
+      {!!hints?.length && (
+        <div className="chips wrap memo-hint">
+          {hints.map((h) => (
+            <button key={h.memo} type="button" className="chip soft" onClick={() => setMemo(h.memo)}>
+              {h.memo}
+            </button>
+          ))}
+        </div>
+      )}
 
       {tx ? (
         <div className="duo-btn">

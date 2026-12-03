@@ -22,6 +22,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // 알림을 받으려면 서비스 워커가 있어야 한다 (설치형 앱에서 푸시 수신)
   useEffect(() => { registerSW(); }, []);
 
+  // 사파리는 viewport 만으로 손가락 확대를 막지 않는다. 제스처를 직접 막는다
+  useEffect(() => {
+    const stop = (e: Event) => e.preventDefault();
+    for (const name of ["gesturestart", "gesturechange", "gestureend"]) {
+      document.addEventListener(name, stop, { passive: false });
+    }
+    return () => {
+      for (const name of ["gesturestart", "gesturechange", "gestureend"]) document.removeEventListener(name, stop);
+    };
+  }, []);
+
   useEffect(() => {
     const auth = sb().auth;
     auth.getSession().then(({ data }) => setSession(data.session));

@@ -8,7 +8,8 @@ import { holdingStat } from "./stock";
 import { addMonths, monthStart } from "./format";
 import type { RecurringRule } from "./recurring";
 import type {
-  Account, AssetGroup, AssetReview, Budget, CatKind, Category, DividendGoal, Holding, Report, Total, Trade, Tx, TxInput,
+  Account, AssetGroup, AssetReview, Budget, CatKind, Category, DividendGoal, Holding, Kind, Report, Total, Trade, Tx,
+  TxInput,
 } from "./types";
 
 // ───────── 읽기 ─────────
@@ -339,6 +340,15 @@ export async function makeReport(month: string, rewrite = false) {
   await callApi("/api/report/run", { month, rewrite });
   await mutate(["report", month]);
   await mutate(["report-months"]);
+}
+
+export type MemoHint = { memo: string; cnt: number; last_at: string };
+
+/** 전에 적어 둔 메모에서 고른 추천. 두 글자 이상 쳤을 때만 찾는다 */
+export function useMemoHints(q: string, kind: Kind) {
+  const key = q.trim();
+  return useData(key.length >= 1 ? ["memo-hint", kind, key] : null, () =>
+    must<MemoHint[]>(sb().rpc("memo_suggest", { p_q: key, p_kind: kind })));
 }
 
 /** 가장 최근 자산 분배 진단 하나 */
