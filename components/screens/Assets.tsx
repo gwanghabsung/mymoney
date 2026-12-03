@@ -15,7 +15,7 @@ import { IconPicker } from "../IconPicker";
 import { Seg, Sheet, Skeleton, Switch, useBusy, useToast } from "../ui";
 import { AssetReviewBanner } from "./AssetReview";
 
-type Acc = AccountsData["accounts"][number];
+export type Acc = AccountsData["accounts"][number];
 type Editing = { type: "account"; groupId: string; acc?: Acc } | { type: "group"; group?: AssetGroup } | null;
 
 /** 부채 계좌는 잔액을 마이너스로 저장한다. 화면에는 "남은 빚"을 +로 보여 준다. */
@@ -111,7 +111,7 @@ export function Assets() {
               !g.is_product && a.memo,
             ].filter(Boolean).join(" · ");
             return (
-              <button key={a.id} type="button" className="ag-item" style={a.hidden ? { opacity: .45 } : undefined} onClick={() => setEditing({ type: "account", groupId: g.id, acc: a })}>
+              <Link key={a.id} href={`/assets/account/${a.id}`} className="ag-item" style={a.hidden ? { opacity: .45 } : undefined}>
                 <span className="main">
                   <span className="t" style={{ display: "block" }}>{a.name}</span>
                   {sub && <span className="s" style={{ display: "block" }}>{sub}</span>}
@@ -120,7 +120,8 @@ export function Assets() {
                   {won(shown)}원
                   {plan && <small>{plan.open ? "지금 팔면" : "만기"} {won(plan.net)}원</small>}
                 </span>
-              </button>
+                <Icon name="chevron-right" className="chev" />
+              </Link>
             );
           };
           return (
@@ -179,7 +180,7 @@ export function Assets() {
   );
 }
 
-function AccountForm({ groups, groupId, acc, onDone }: { groups: AssetGroup[]; groupId: string; acc?: Acc; onDone: () => void }) {
+export function AccountForm({ groups, groupId, acc, onDone }: { groups: AssetGroup[]; groupId: string; acc?: Acc; onDone: () => void }) {
   const [gid, setGid] = useState(groupId);
   const group = groups.find((g) => g.id === gid);
   const debt = group?.kind === "debt";

@@ -63,15 +63,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [ready]);
 
   // 불러오기가 실패하면 화면이 계속 로딩처럼 보이지 않게 위에 이유를 띄운다
-  const [loadError, setLoadError] = useState<string | null>(null);
+  // 어느 요청이 실패했는지까지 기억한다. 다른 요청이 성공했다고 지우면 안 된다
+  const [loadError, setLoadError] = useState<{ key: string; msg: string } | null>(null);
 
   return (
     <ReadyContext value={ready}>
       <SWRConfig
         value={{
           revalidateOnFocus: true, dedupingInterval: 2000, keepPreviousData: true,
-          onError: (e: unknown) => setLoadError(e instanceof Error ? e.message : String(e)),
-          onSuccess: () => setLoadError(null),
+          onError: (e: unknown, key: string) =>
+            setLoadError({ key, msg: e instanceof Error ? e.message : String(e) }),
+          onSuccess: (_d: unknown, key: string) => setLoadError((cur) => (cur?.key === key ? null : cur)),
         }}
       >
         <ToastProvider>
@@ -79,7 +81,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {loadError && session && (
               <div className="load-error" role="alert">
                 <p className="t">데이터를 불러오지 못했어요</p>
-                <p className="s">{explain(loadError)}</p>
+                <p className="s">{explain(loadError.msg)}</p>
                 <button type="button" className="btn m tint" onClick={() => { setLoadError(null); mutate(() => true); }}>다시 불러오기</button>
               </div>
             )}
@@ -95,6 +97,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
 function explain(msg: string) {
   if (/permission denied/i.test(msg)) return "Supabase 표 권한이 없어요. SQL Editor 에서 supabase/migrations/0002_grants.sql 을 실행해 주세요.";
+  // 칸 하나가 없는 것과 표가 통째로 없는 것은 할 일이 다르다
+  const col = msg.match(/column ([\w.]+) does not exist/i);
+  if (col) return `Supabase 에 ${col[1]} 칸이 없어요. SQL Editor 에서 supabase/migrations 의 최신 파일까지 차례로 실행해 주세요.`;
   if (/does not exist|Could not find/i.test(msg)) return "Supabase 에 표가 없어요. SQL Editor 에서 0001_init.sql 부터 실행해 주세요.";
   if (/Failed to fetch|NetworkError/i.test(msg)) return "인터넷 연결을 확인해 주세요.";
   return msg;

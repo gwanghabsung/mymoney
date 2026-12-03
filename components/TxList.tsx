@@ -32,11 +32,15 @@ export function useTxLabels() {
   };
 }
 
-export function TxRow({ tx }: { tx: Tx }) {
+/** from 을 주면 그 자산에서 본 이체의 방향(+·-)을 보여 준다 */
+export function TxRow({ tx, from }: { tx: Tx; from?: string | null }) {
   const open = useOpenTx();
   const { describe } = useTxLabels();
   const d = describe(tx);
-  const sign = tx.kind === "expense" ? "-" : tx.kind === "income" ? "+" : "";
+  const into = tx.kind === "transfer" && !!from && tx.to_account_id === from;
+  const outOf = tx.kind === "transfer" && !!from && tx.account_id === from;
+  const sign = tx.kind === "expense" || outOf ? "-" : tx.kind === "income" || into ? "+" : "";
+  const tone = tx.kind === "income" || into ? " inc" : tx.kind === "expense" || outOf ? " danger" : "";
   return (
     <button type="button" className="row" onClick={() => open({ tx })}>
       <IconTile name={d.icon} color={d.color} />
@@ -44,8 +48,7 @@ export function TxRow({ tx }: { tx: Tx }) {
         <span className="t">{d.title}</span>
         <span className="s">{d.sub}</span>
       </span>
-      <span className={`amt num${tx.kind === "income" ? " inc" : tx.kind === "expense" ? " danger" : ""}`}
-        style={tx.kind === "transfer" ? { color: "var(--ink3)" } : undefined}>
+      <span className={`amt num${tone}`} style={tx.kind === "transfer" && !tone ? { color: "var(--ink3)" } : undefined}>
         {sign}{won(tx.amount)}원
         <small>{hhmm(new Date(tx.occurred_at))}</small>
       </span>
@@ -53,8 +56,13 @@ export function TxRow({ tx }: { tx: Tx }) {
   );
 }
 
-/** 이체는 수입·지출 합계에 넣지 않는다 */
-export const netOf = (txs: Tx[]) => txs.reduce((a, t) => a + (t.kind === "income" ? t.amount : t.kind === "expense" ? -t.amount : 0), 0);
+/** 이체는 수입·지출 합계에 넣지 않는다. 다만 자산 하나를 볼 때는 그 자산 기준으로 센다 */
+export const netOf = (txs: Tx[], from?: string | null) => txs.reduce((a, t) => {
+  if (t.kind === "income") return a + t.amount;
+  if (t.kind === "expense") return a - t.amount;
+  if (!from) return a;
+  return a + (t.to_account_id === from ? t.amount : -t.amount);
+}, 0);
 
 export function groupByDay(txs: Tx[]) {
   const map = new Map<string, Tx[]>();
@@ -66,12 +74,12 @@ export function groupByDay(txs: Tx[]) {
   return [...map.entries()];
 }
 
-export function DayGroups({ txs, empty }: { txs: Tx[]; empty?: string }) {
+export function DayGroups({ txs, empty, from }: { txs: Tx[]; empty?: string; from?: string | null }) {
   if (!txs.length) return <p className="empty">{empty ?? "기록이 없어요"}</p>;
   return (
     <>
       {groupByDay(txs).map(([day, list]) => {
-        const net = netOf(list);
+        const net = netOf(list, from);
         return (
           <section key={day}>
             <div className="day-head">
@@ -79,7 +87,7 @@ export function DayGroups({ txs, empty }: { txs: Tx[]; empty?: string }) {
               <span className={`num${net > 0 ? " inc" : ""}`}>{net > 0 ? "+" : net < 0 ? "-" : ""}{won(Math.abs(net))}원</span>
             </div>
             <div className="card tight">
-              {list.map((t) => <TxRow key={t.id} tx={t} />)}
+              {list.map((t) => <TxRow key={t.id} tx={t} from={from} />)}
             </div>
           </section>
         );

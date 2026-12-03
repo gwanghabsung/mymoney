@@ -123,6 +123,17 @@ export function useMonthTx(month: string) {
   });
 }
 
+/** 한 자산의 기록 (보낸 것·받은 것 모두). 최근부터 limit 개 */
+export function useAccountTx(id: string | null, limit = 200) {
+  return useData(id ? ["acc-tx", id, limit] : null, () =>
+    must<Tx[]>(
+      sb().from("transactions").select("*")
+        .or(`account_id.eq.${id},to_account_id.eq.${id}`)
+        .order("occurred_at", { ascending: false }).limit(limit),
+    ).then((rows) => rows.map((r) => ({ ...r, amount: Number(r.amount) }))),
+  );
+}
+
 export function useBudgets(month: string) {
   return useData(["budgets", month], () =>
     must<Budget[]>(sb().from("budgets").select("*").eq("month", month)).then((rows) =>
@@ -309,11 +320,19 @@ export type Settings = {
   joined_on: string;
 };
 
+const SETTINGS_COLS = "budget_alerts, thresholds, nightly_reminder, reminder_hour, inbox_alert, report_alert,"
+  + " webhook_token, base_rate_pct, usd_krw, nickname, birth_year, goal_amount, goal_label, goal_date,"
+  + " monthly_income, joined_on";
+
 export function useSettings() {
-  return useData(["settings"], () => must<Settings | null>(sb().from("settings").select(
-      "budget_alerts, thresholds, nightly_reminder, reminder_hour, inbox_alert, report_alert, webhook_token, base_rate_pct, usd_krw,"
-      + " nickname, birth_year, goal_amount, goal_label, goal_date, monthly_income, joined_on",
-    ).maybeSingle()));
+  return useData(["settings"], async () => {
+    const { data, error } = await sb().from("settings").select(SETTINGS_COLS).maybeSingle();
+    if (!error) return data as Settings | null;
+    // 새 마이그레이션을 아직 안 돌렸으면 없는 칸 때문에 통째로 막힌다. 있는 것만 받아 화면은 살려 둔다
+    if (!/does not exist|Could not find/i.test(error.message)) throw new Error(error.message);
+    console.warn("settings: 아직 없는 칸이 있어요. supabase/migrations 를 실행해 주세요.", error.message);
+    return must<Settings | null>(sb().from("settings").select("*").maybeSingle());
+  });
 }
 
 /** 바로 화면에 반영하고 저장한다 */
@@ -377,7 +396,7 @@ export function useInboxCount() {
 
 const refreshMoney = () =>
   mutate((key) => Array.isArray(key)
-    && ["tx", "totals", "range-totals", "month-totals", "tx-span", "accounts", "div-tx"].includes(key[0] as string));
+    && ["tx", "acc-tx", "totals", "range-totals", "month-totals", "tx-span", "accounts", "div-tx"].includes(key[0] as string));
 
 export async function saveTx(input: TxInput) {
   const { id, ...row } = input;
