@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { topOf, useBudgets, useCategories, useInboxCount, useMonthTx } from "@/lib/data";
-import { dateKey, daysInMonth, monthKey, monthLabel, won } from "@/lib/format";
+import { dateKey, dayLabel, daysInMonth, monthKey, monthLabel, won } from "@/lib/format";
 import { Icon, IconTile } from "../Icon";
 import { InstallHint } from "../InstallHint";
 import { MonthNav } from "../MonthNav";
@@ -36,7 +36,8 @@ export function Home() {
   const pct = totalBudget ? Math.round((spent / totalBudget) * 100) : 0;
   const left = totalBudget - spent;
   const today = new Date();
-  const daysLeft = isNow ? daysInMonth(month) - today.getDate() + 1 : 0;
+  const dim = daysInMonth(month);
+  const daysLeft = isNow ? dim - today.getDate() + 1 : 0;
 
   const tops = (cats ?? []).filter((c) => !c.parent_id && c.kind === "expense" && !c.hidden);
   const budgetRows = catBudgets
@@ -51,7 +52,38 @@ export function Home() {
   const fixed = tops.filter((c) => c.is_fixed);
   const fixedPaid = fixed.filter((c) => (spentByTop.get(c.id) ?? 0) > 0);
   const todayTx = isNow ? (txs ?? []).filter((t) => dateKey(new Date(t.occurred_at)) === dateKey(today)) : [];
-  const todayNet = todayTx.reduce((a, t) => a + (t.kind === "expense" ? -t.amount : t.kind === "income" ? t.amount : 0), 0);
+
+  // 고정비(월세·관리비 같은 것)는 하루치로 나눠 쓰는 돈이 아니다. 하루 얘기에서는 빼고 생활비만 센다
+  const fixedIds = new Set(fixed.map((c) => c.id));
+  const isFixedTx = (categoryId: string | null) => {
+    const top = topOf(cats, categoryId);
+    return !!top && fixedIds.has(top);
+  };
+  const fixedSpent = fixed.reduce((a, c) => a + (spentByTop.get(c.id) ?? 0), 0);
+  const fixedBudget = catBudgets
+    .filter((b) => b.category_id && fixedIds.has(b.category_id))
+    .reduce((a, b) => a + b.amount, 0);
+  // 이달에 고정비로 나갈 전체: 예산을 적어 뒀으면 그 값, 안 적었으면 이미 나간 만큼
+  const fixedAll = Math.max(fixedBudget, fixedSpent);
+
+  const liveByDay = Array.from({ length: dim }, () => 0);
+  for (const t of txs ?? []) {
+    if (t.kind !== "expense" || isFixedTx(t.category_id)) continue;
+    const d = new Date(t.occurred_at).getDate();
+    if (d >= 1 && d <= dim) liveByDay[d - 1] += t.amount;
+  }
+  const lastDay = isNow ? today.getDate() : dim;
+  const todayLive = isNow ? liveByDay[today.getDate() - 1] ?? 0 : 0;
+  const prevLive = isNow && today.getDate() > 1 ? liveByDay[today.getDate() - 2] ?? 0 : null;
+  const todayFixed = todayTx.reduce((a, t) => (t.kind === "expense" && isFixedTx(t.category_id) ? a + t.amount : a), 0);
+
+  // 오늘 쓸 수 있는 돈은 하루 안에서 흔들리면 안 되니, 오늘 아침에 남아 있던 생활비를 남은 날로 나눈다
+  const liveBeforeToday = totalBudget - fixedAll - (spent - fixedSpent) + todayLive;
+  const limit = isNow && totalBudget > 0 && daysLeft > 0 && liveBeforeToday > 0
+    ? Math.floor(liveBeforeToday / daysLeft)
+    : 0;
+  const overBy = todayLive - limit;
+  const showFlow = !loading && liveByDay.slice(0, lastDay).some((v) => v > 0);
 
   return (
     <main className="page wide">
@@ -66,10 +98,70 @@ export function Home() {
         </span>
       </div>
 
-      <div className="cols lean">
+      <div className="cols lean daily">
       <div className="col">
+
+      {loading ? <Skeleton h={300} /> : isNow && (
+        <section className="card today ord-today">
+          <div className="t-head">
+            <p className="t-date"><b>{monthLabel(month)} {dayLabel(today)}</b> · 오늘 쓴 돈</p>
+            {limit > 0 && (
+              overBy > 0
+                ? <span className="pill danger num">한도보다 {won(overBy)}원 더</span>
+                : todayLive === 0
+                  ? <span className="pill inc">한도 그대로 남았어요</span>
+                  : <span className="pill mute num">한도의 {Math.round((todayLive / limit) * 100)}%</span>
+            )}
+          </div>
+          <div className="t-sum">
+            <p className="huge num">{won(todayLive)}원</p>
+            {limit > 0 && (
+              overBy > 0
+                ? <p className="t-verdict danger num">하루 쓸 수 있는 돈 {won(limit)}원을 넘겼어요</p>
+                : <p className="t-verdict num" style={{ color: "var(--ink2)" }}>오늘은 {won(-overBy)}원 더 쓸 수 있어요</p>
+            )}
+          </div>
+          {todayFixed > 0 && <p className="t-extra num">고정비 {won(todayFixed)}원은 따로 나갔어요</p>}
+          {limit > 0 && <Pace spent={todayLive} limit={limit} />}
+          <div className="t-list">
+            {todayTx.length
+              ? todayTx.map((t) => <TxRow key={t.id} tx={t} />)
+              : (
+                <p className="empty num">
+                  오늘은 아직 기록이 없어요
+                  {!!prevLive && <><br />어제는 {won(prevLive)}원 썼어요</>}
+                </p>
+              )}
+          </div>
+          {todayTx.length > 0 && prevLive !== null && (
+            <div className="day-tot">
+              <span className="num">어제는 {won(prevLive)}원 썼어요</span>
+              <b className="num">어제보다 {won(Math.abs(todayLive - prevLive))}원 {todayLive >= prevLive ? "더" : "덜"}</b>
+            </div>
+          )}
+        </section>
+      )}
+
+      {showFlow && (
+        <section className="card ord-flow">
+          <div className="budget-line" style={{ marginBottom: 0 }}>
+            <p className="cap">하루치 흐름</p>
+            {limit > 0 && <span className="pill mute num">넘긴 날 {liveByDay.slice(0, lastDay).filter((v) => v > limit).length}일</span>}
+          </div>
+          <Flow days={liveByDay} limit={limit} lastDay={lastDay} nowDay={isNow ? today.getDate() : 0} />
+          <div className="flow-note">
+            {isNow && <span><i style={{ background: "var(--brand)" }} />오늘</span>}
+            {limit > 0 && <span><i style={{ background: "var(--warn)" }} />한도를 넘긴 날</span>}
+            {fixed.length > 0 && <span>고정비는 빼고 생활비만 셌어요</span>}
+          </div>
+        </section>
+      )}
+
+      </div>
+      <div className="col">
+
       {loading ? <Skeleton h={260} /> : (
-        <section className="card">
+        <section className="card ord-month">
           <p className="cap">{monthLabel(month)}에 쓴 돈</p>
           <p className="big num">{won(spent)}원</p>
           <p className="cap num" style={{ marginTop: 10 }}>들어온 돈 <b className="inc" style={{ fontWeight: 600 }}>{won(income)}원</b></p>
@@ -89,8 +181,8 @@ export function Home() {
                 </div>
                 {isNow && left > 0 && (
                   <p className="cap-s num" style={{ textAlign: "right" }}>
-                    {daysLeft}일 남았어요<br />
-                    <b style={{ color: "var(--ink)", fontWeight: 600 }}>하루 {won(Math.floor(left / daysLeft))}원</b>씩 쓸 수 있어요
+                    {daysLeft}일 남았어요
+                    {limit > 0 && <><br /><b style={{ color: "var(--ink)", fontWeight: 600 }}>하루 {won(limit)}원</b>씩 쓸 수 있어요</>}
                   </p>
                 )}
               </div>
@@ -104,22 +196,10 @@ export function Home() {
         </section>
       )}
 
-      <InstallHint />
+      <div className="ord-install"><InstallHint /></div>
 
-      {!!inbox && (
-        <Link href="/inbox" className="notice">
-          <IconTile name="inbox" color="#1e3a64" small />
-          <span style={{ flex: 1 }}>
-            <span style={{ display: "block", fontSize: 15, fontWeight: 600 }}>자동기록 {inbox}건이 확인을 기다려요</span>
-          </span>
-          <Icon name="chevron-right" className="chev" />
-        </Link>
-      )}
-
-      </div>
-      <div className="col">
       {!loading && budgetRows.length > 0 && (
-        <>
+        <div className="ord-cat">
           <div className="sec-head">
             <h2>카테고리 예산</h2>
             <Link className="link" href="/settings/budget">바꾸기<Icon name="chevron-right" /></Link>
@@ -147,19 +227,17 @@ export function Home() {
               </div>
             )}
           </section>
-        </>
+        </div>
       )}
 
-      {isNow && (
-        <>
-          <div className="sec-head">
-            <h2>오늘</h2>
-            {todayTx.length > 0 && <span className="cap num">{todayNet > 0 ? "+" : todayNet < 0 ? "-" : ""}{won(Math.abs(todayNet))}원</span>}
-          </div>
-          <section className="card tight">
-            {todayTx.length ? todayTx.map((t) => <TxRow key={t.id} tx={t} />) : <p className="empty">오늘은 아직 기록이 없어요</p>}
-          </section>
-        </>
+      {!!inbox && (
+        <Link href="/inbox" className="notice ord-inbox">
+          <IconTile name="inbox" color="#1e3a64" small />
+          <span style={{ flex: 1 }}>
+            <span style={{ display: "block", fontSize: 15, fontWeight: 600 }}>자동기록 {inbox}건이 확인을 기다려요</span>
+          </span>
+          <Icon name="chevron-right" className="chev" />
+        </Link>
       )}
 
       </div>
@@ -167,5 +245,55 @@ export function Home() {
 
       <button type="button" className="fab" aria-label="기록하기" onClick={() => open()}><Icon name="plus" /></button>
     </main>
+  );
+}
+
+/** 오늘 쓴 돈을 하루 한도에 견준다. 한도 자리에 눈금을 세우고, 넘긴 만큼만 빨갛게 */
+function Pace({ spent, limit }: { spent: number; limit: number }) {
+  const scale = Math.max(spent, limit) * 1.18;
+  const over = spent > limit;
+  const at = (n: number) => `${((n / scale) * 100).toFixed(2)}%`;
+  return (
+    <div className="pace">
+      <span className="pace-mark" style={{ left: at(limit) }} />
+      <div className="pace-track">
+        <i className={over ? "over" : undefined} style={{ width: at(spent) }} />
+        {over && <u style={{ width: at(limit) }} />}
+      </div>
+      <p className="pace-legend">
+        <span>오늘 쓴 돈 <b className="num">{won(spent)}원</b></span>
+        <span>하루 한도 <b className="num">{won(limit)}원</b></span>
+      </p>
+    </div>
+  );
+}
+
+/** 한 달치 하루 생활비 막대. 한도 선을 넘긴 날은 따로 칠한다 */
+function Flow({ days, limit, lastDay, nowDay }: { days: number[]; limit: number; lastDay: number; nowDay: number }) {
+  const scale = Math.max(...days.slice(0, lastDay), limit) * 1.14 || 1;
+  const ticks = [1, 5, 10, 15, 20, 25, days.length].filter((d, i, a) => a.indexOf(d) === i && d <= days.length);
+  return (
+    <>
+      <div className="flow">
+        <div className="flow-g">
+          {days.map((v, i) => {
+            const d = i + 1;
+            if (d > lastDay) return <span key={d} className="none" />;
+            const cls = d === nowDay ? "now" : limit > 0 && v > limit ? "over" : "";
+            return <span key={d} className={cls} style={{ height: `${((v / scale) * 100).toFixed(1)}%`, animationDelay: `${d * 20}ms` }} />;
+          })}
+        </div>
+        {limit > 0 && (
+          <div className="flow-line" style={{ bottom: `${((limit / scale) * 100).toFixed(1)}%` }}>
+            <em className="num">하루 {won(limit)}원</em>
+          </div>
+        )}
+      </div>
+      <div className="flow-x num">
+        {ticks.map((d, i) => (
+          <span key={d} style={i === 0 || i === ticks.length - 1 ? undefined : { left: `${(((d - 0.5) / days.length) * 100).toFixed(1)}%` }}>{d}</span>
+        ))}
+      </div>
+    </>
   );
 }

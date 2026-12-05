@@ -6,9 +6,9 @@ import {
   byId, saveDividendGoal, useSettings, useAccounts, useCategories, useDividendGoal, useDividendTx, useHoldings,
   useMonthTx, useTrades,
 } from "@/lib/data";
-import { dividendCats } from "@/lib/dividend";
+import { buildDividendHistory, dividendCats, type DivPeriod } from "@/lib/dividend";
 import { USD_KRW_DEFAULT, freqLabel, holdingStat, matchesHolding, plannedYear, plannedYieldPct } from "@/lib/stock";
-import { addMonths, hhmm, josa, monthKey, onlyDigits, parseMonth, won } from "@/lib/format";
+import { addMonths, hhmm, josa, monthKey, onlyDigits, parseMonth, short, won } from "@/lib/format";
 import type { AssetGroup, Category, DividendGoal, Holding } from "@/lib/types";
 import { Icon, IconTile } from "../Icon";
 import { useOpenTx } from "../TxSheet";
@@ -25,6 +25,7 @@ export function Dividend() {
   const now = new Date();
   const thisMonth = monthKey(now);
   const [editing, setEditing] = useState(false);
+  const [span, setSpan] = useState<"month" | "year">("month");
   const openTx = useOpenTx();
   const { data: goal } = useDividendGoal();
   const { data: cats } = useCategories();
@@ -128,6 +129,9 @@ export function Dividend() {
 
   const firstGot = rows.length ? new Date(rows[rows.length - 1].occurred_at) : null;
   const maxMonthly = Math.max(1, ...monthly.map((x) => x.v));
+  // 받은 배당을 달·해로 묶고, 그때 넣어 둔 돈에 견준다 (매매 기록으로 달마다 되짚는다)
+  const history = buildDividendHistory(rows, perHolding.map((x) => x.h), trades ?? [], usdRate, now, principal);
+  const periods = span === "month" ? history.months : history.years;
   const accName = (id: string | null) => (id ? acc.accounts.find((a) => a.id === id)?.name ?? "" : "");
   const needsSetup = !divCat || (byHoldings ? perHolding.length === 0 : groupIds.length === 0);
   const unmatched = rows.filter((r) => !matchedIds.has(r.id)).reduce((t, r) => t + r.amount, 0);
@@ -228,17 +232,31 @@ export function Dividend() {
 
         <div className="col">
           <section className="card">
-            <p className="cap">달마다 받은 배당</p>
-            {last12 > 0 ? (
+            <p className="cap">받은 배당</p>
+            {allTime > 0 ? (
               <>
-                <div className="mbars">
-                  {monthly.map((x, i) => (
-                    <i key={x.m} className={i === 11 ? "cur" : ""} style={{ height: `${Math.max(2, (x.v / maxMonthly) * 100)}%` }}
-                      title={`${parseMonth(x.m).m}월 ${won(x.v)}원`} />
-                  ))}
+                <div style={{ marginTop: 12 }}>
+                  <Seg value={span} onChange={setSpan} options={[["month", "월별"], ["year", "연별"]]} />
                 </div>
-                <div className="mlab">{monthly.map((x) => <span key={x.m}>{parseMonth(x.m).m}</span>)}</div>
-                <p className="cap-s num" style={{ marginTop: 10 }}>최근 12개월 {won(last12)}원 · 한 달 평균 {won(last12 / 12)}원</p>
+                {span === "month" && last12 > 0 && (
+                  <>
+                    <div className="mbars">
+                      {monthly.map((x, i) => (
+                        <i key={x.m} className={i === 11 ? "cur" : ""} style={{ height: `${Math.max(2, (x.v / maxMonthly) * 100)}%` }}
+                          title={`${parseMonth(x.m).m}월 ${won(x.v)}원`} />
+                      ))}
+                    </div>
+                    <div className="mlab">{monthly.map((x) => <span key={x.m}>{parseMonth(x.m).m}</span>)}</div>
+                    <p className="cap-s num" style={{ marginTop: 10 }}>최근 12개월 {won(last12)}원 · 한 달 평균 {won(last12 / 12)}원</p>
+                  </>
+                )}
+                <div className="rows-divided" style={{ marginTop: span === "month" && last12 > 0 ? 6 : 14 }}>
+                  {periods.map((p) => <PeriodRow key={p.key} p={p} span={span} />)}
+                </div>
+                <p className="cap-s num" style={{ marginTop: 10, lineHeight: 1.6 }}>
+                  배당률은 그때까지 그 종목들에 넣어 둔 돈에 견준 값이에요.
+                  {!history.tracked && <><br />매매 기록이 없어서 지금 원금 {short(principal)}원으로 쟀어요.</>}
+                </p>
               </>
             ) : (
               <p className="empty">아직 받은 배당이 없어요{divCat ? ` · ${josa(divCat.name, "으로", "로")} 기록하면 여기에 모여요` : ""}</p>
@@ -298,6 +316,28 @@ export function Dividend() {
           trailingPct={trailingPct} plannedPct={plannedPct} onDone={() => setEditing(false)} />}
       </Sheet>
     </main>
+  );
+}
+
+/** 한 달 또는 한 해에 받은 배당과, 그때 원금에 견준 배당률 */
+function PeriodRow({ p, span }: { p: DivPeriod; span: "month" | "year" }) {
+  const title = span === "month"
+    ? `${p.key.slice(0, 4)}년 ${Number(p.key.slice(5))}월`
+    : `${p.key}년`;
+  const sub = p.principal > 0
+    ? `원금 ${span === "year" ? "평균 " : ""}${short(p.principal)}원${p.soFar ? ` · ${p.soFar}달치` : ""}`
+    : "그때 넣어 둔 돈을 몰라요";
+  return (
+    <div className="row">
+      <span className="main">
+        <span className="t num">{title}</span>
+        <span className="s num">{sub}</span>
+      </span>
+      <span className="amt num gold">
+        +{won(p.amount)}원
+        <small>{p.pct == null ? "배당률 —" : `${span === "month" ? "월" : "연"} ${p.pct.toFixed(2)}%`}</small>
+      </span>
+    </div>
   );
 }
 

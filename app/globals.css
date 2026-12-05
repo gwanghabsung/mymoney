@@ -640,3 +640,77 @@ button:disabled { opacity: .38; cursor: default; }
 .day-add { display: flex; align-items: center; justify-content: center; gap: 5px; width: 100%; padding: 13px 0; font-size: 14px; font-weight: 600; color: var(--brand); border-top: 1px solid var(--line); }
 .day-add svg { width: 16px; height: 16px; }
 .card.tight > .day-add:first-child { border-top: 0; }
+
+/* ───────── 홈: 오늘 데일리 리포트 ─────────
+   오늘 쓴 돈을 '하루 쓸 수 있는 돈'에 견주고, 그 아래 한 달치 하루 흐름을 보여 준다.
+   고정비(월세·관리비 같은 것)는 한 번에 크게 나가 막대를 눌러 버리므로 여기서는 빼고 생활비만 센다. */
+.card.today { padding: 24px 22px 20px; }
+.t-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin-bottom: 12px; }
+.t-head .pill { margin-left: auto; }
+.t-date { font-size: 15px; font-weight: 600; color: var(--ink2); }
+.t-date b { color: var(--ink); font-weight: 700; }
+.t-sum { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.t-sum .huge { font-size: 34px; font-weight: 700; letter-spacing: -.035em; line-height: 1.15; }
+.t-verdict { font-size: 15px; font-weight: 600; line-height: 1.5; padding-bottom: 4px; }
+.t-extra { font-size: 13px; color: var(--ink3); margin-top: 8px; line-height: 1.6; }
+
+/* 하루 한도 게이지: 한도 자리에 눈금을 세우고, 넘긴 만큼만 빨갛게 칠한다 */
+.pace { position: relative; margin-top: 20px; padding-top: 19px; }
+.pace-track { position: relative; height: 14px; border-radius: 7px; background: var(--fill-2); overflow: hidden; }
+.pace-track i, .pace-track u { position: absolute; top: 0; bottom: 0; left: 0; transform-origin: left; }
+.pace-track i { border-radius: 7px; background: var(--brand); }
+.pace-track i.over { background: var(--danger); }
+.pace-track u { background: color-mix(in srgb, var(--brand) 78%, var(--surface)); border-radius: 7px 0 0 7px; }
+.pace-mark { position: absolute; top: 12px; height: 28px; width: 2px; margin-left: -1px; background: var(--ink); border-radius: 1px; opacity: .78; }
+.pace-mark::after {
+  content: "한도"; position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); margin-bottom: 3px;
+  font-size: 11.5px; font-weight: 700; color: var(--ink2); white-space: nowrap;
+}
+.pace-legend { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-top: 9px; font-size: 13px; color: var(--ink3); }
+.pace-legend b { color: var(--ink2); font-weight: 600; }
+@media (prefers-reduced-motion: no-preference) { .pace-track i, .pace-track u { animation: growX .6s var(--ease-out) both; } }
+@keyframes growX { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+/* 오늘 쓴 내역을 같은 카드 안에 이어 붙인다 */
+.t-list { margin-top: 18px; padding-top: 2px; border-top: 1px solid var(--line); }
+.t-list > .row + .row { border-top: 1px solid var(--line); }
+.t-list .empty { padding: 22px 8px 14px; }
+.day-tot {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+  padding-top: 13px; margin-top: 4px; border-top: 1px solid var(--line); font-size: 13px; color: var(--ink3);
+}
+.day-tot b { font-size: 15px; font-weight: 700; color: var(--ink); }
+
+/* 하루치 흐름 */
+.flow { position: relative; height: 112px; margin-top: 16px; }
+.flow-g { display: flex; align-items: flex-end; gap: 3px; height: 100%; }
+.flow-g span { flex: 1; min-width: 0; min-height: 3px; min-height: 3px; border-radius: 4px 4px 2px 2px; background: color-mix(in srgb, var(--brand) 52%, var(--surface)); transform-origin: bottom; }
+.flow-g span.over { background: var(--warn); }
+.flow-g span.now { background: var(--brand); }
+.flow-g span.none { height: 4px; background: var(--fill-2); }
+.flow-line { position: absolute; left: 0; right: 0; border-top: 1.5px dashed var(--ink3); opacity: .5; pointer-events: none; }
+.flow-line em {
+  position: absolute; right: 0; top: -19px; font-style: normal; font-size: 11.5px; font-weight: 600;
+  color: var(--ink3); background: var(--surface); padding: 0 4px; border-radius: 4px;
+}
+.flow-x { position: relative; height: 17px; margin-top: 8px; font-size: 11.5px; font-weight: 500; color: var(--ink3); }
+.flow-x span { position: absolute; transform: translateX(-50%); }
+.flow-x span:first-child { left: 0; transform: none; }
+.flow-x span:last-child { right: 0; left: auto; transform: none; }
+.flow-note { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 12px; font-size: 12.5px; color: var(--ink3); }
+.flow-note span { display: inline-flex; align-items: center; gap: 5px; }
+.flow-note i { width: 9px; height: 9px; border-radius: 3px; display: inline-block; }
+@media (prefers-reduced-motion: no-preference) { .flow-g span { animation: growY .5s var(--ease-out) both; } }
+@keyframes growY { from { transform: scaleY(.04); } to { transform: scaleY(1); } }
+
+/* PC 는 왼쪽이 오늘 지면, 오른쪽이 이번 달. 휴대폰은 보던 차례 그대로 둔다 */
+@media (max-width: 1023px) {
+  .cols.daily { display: flex; flex-direction: column; }
+  .cols.daily > .col { display: contents; }
+  .cols.daily .ord-month { order: 1; }
+  .cols.daily .ord-install { order: 2; }
+  .cols.daily .ord-inbox { order: 3; }
+  .cols.daily .ord-cat { order: 4; }
+  .cols.daily .ord-today { order: 5; }
+  .cols.daily .ord-flow { order: 6; }
+}
