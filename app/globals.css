@@ -303,8 +303,8 @@ button:disabled { opacity: .38; cursor: default; }
 .ag-item { display: flex; align-items: center; gap: 10px; padding: 11px 0 11px 46px; border-top: 1px solid var(--line); width: 100%; text-align: left; }
 .ag-item:first-of-type { margin-top: 10px; }
 .ag-item .main { flex: 1; min-width: 0; }
-.ag-item .t { font-size: 15px; font-weight: 600; }
-.ag-item .s { font-size: 12px; color: var(--ink3); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ag-item .t { display: block; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ag-item .s { display: block; font-size: 12px; color: var(--ink3); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ag-item .v { font-size: 15px; font-weight: 600; color: var(--ink2); white-space: nowrap; text-align: right; }
 .ag-item .v.danger { color: var(--danger); }
 .ag-item .v small { display: block; font-size: 12px; color: var(--ink3); font-weight: 500; margin-top: 2px; }
@@ -615,3 +615,28 @@ button:disabled { opacity: .38; cursor: default; }
   background: var(--danger-soft); border-radius: 14px; font-size: 14.5px; font-weight: 600; line-height: 1.55; color: var(--danger);
 }
 .rep-card.scold .rule svg { width: 18px; height: 18px; flex: none; margin-top: 1px; }
+
+/* ───────── 관리비 ───────── */
+/* 지난달과 견준 변화. 늘어난 쪽이 빨강 */
+.delta { display: inline-flex; align-items: center; gap: 1px; font-size: 12px; font-weight: 700; padding: 3px 7px 3px 5px; border-radius: 7px; white-space: nowrap; }
+.delta svg { width: 12px; height: 12px; stroke-width: 2.6; }
+.delta.up { background: var(--danger-soft); color: var(--danger); }
+.delta.down { background: var(--income-soft); color: var(--income); }
+.delta.flat, .delta.soon { background: var(--fill); color: var(--ink3); padding: 3px 7px; }
+
+/* 접고 펴는 묶음 머리. 자산 탭의 그룹 머리와 같은 위계 */
+.fold-head { width: 100%; text-align: left; }
+.fchev { width: 18px; height: 18px; color: var(--ink3); flex: none; margin-left: 2px; transition: transform .19s var(--ease-out); }
+.fold-head.open .fchev { transform: rotate(90deg); }
+.ag-head.group.fold-head:not(.open) { border-bottom: 0; padding-bottom: 2px; }
+.ag-item .right { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex: none; }
+
+/* 달마다 얼마였는지. 배당의 금빛 막대와 달리 이쪽은 네이비 */
+.mbars.plain i { background: var(--fill-2); }
+.mbars.plain i.cur { background: var(--brand); }
+.mlab span.cur { color: var(--ink); font-weight: 700; }
+
+/* 내역에서 고른 날에 바로 기록하기 (PC 에는 떠 있는 + 단추가 없다) */
+.day-add { display: flex; align-items: center; justify-content: center; gap: 5px; width: 100%; padding: 13px 0; font-size: 14px; font-weight: 600; color: var(--brand); border-top: 1px solid var(--line); }
+.day-add svg { width: 16px; height: 16px; }
+.card.tight > .day-add:first-child { border-top: 0; }

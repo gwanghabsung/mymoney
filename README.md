@@ -23,6 +23,7 @@
    - `0015_goal_date.sql` 목표 금액 기한
    - `0016_asset_review.sql` AI 자산 분배 진단
    - `0017_memo_suggest.sql` 메모 말 추천
+   - `0018_utility.sql` 관리비 묶음(공과금·통신·구독)
 3. **Authentication > Sign In / Providers > Email**
    - "Confirm email"을 끄면 가입 바로 로그인돼요. 켜 두면 메일 확인 후 로그인.
 4. **Project Settings > API Keys**에서 URL과 Publishable key(또는 anon key)를 복사해 `.env.local`에 넣기. 형식은 [.env.example](.env.example).
@@ -83,6 +84,16 @@ npx web-push generate-vapid-keys
 - **확인 후**: 관리비처럼 금액이 달마다 다를 때. **자동기록**에서 금액을 고쳐 넣어요.
 - 31일처럼 없는 날은 그달 말일에 기록해요.
 - 앱을 열 때 밀린 달을 채워요(최대 12번). 앱을 안 열어도 되게 하려면 [0006_recurring_cron.sql](supabase/migrations/0006_recurring_cron.sql)을 실행해 매일 새벽 5시 예약을 걸어 두세요.
+
+### 관리비
+
+공과금(전기세·수도세·가스비) · 통신(휴대폰비·인터넷비) · 구독은 **관리비**로 묶여 정기지출 맨 위에 따로 나와요. [0018_utility.sql](supabase/migrations/0018_utility.sql)을 실행하면 생겨요.
+
+- 적어 둔 금액이 아니라 **실제로 나간 돈**으로 세요. 그래서 고지서대로 고쳐 넣으면 합계도 같이 맞아요.
+- 아직 안 나온 달은 **지난달 낸 만큼**으로 어림잡고 `예정` 표시를 붙여요.
+- 항목을 누르면 지난 6달 그래프 · 평균 · 가장 많았던 달이 나와요.
+- **늘 같아요**로 둔 것의 금액이 바뀌면 "한 해로 얼마 더 나가요"라고 짚어 줘요.
+- 묶음에 넣고 싶은 큰 카테고리는 `categories.is_utility` 를 켜면 돼요.
 
 ## 자동기록
 

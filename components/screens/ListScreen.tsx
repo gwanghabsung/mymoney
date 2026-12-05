@@ -107,11 +107,13 @@ function Calendar({ month, txs, sel, todayKey, onPick, open }: {
         <span className={`num${net > 0 ? " inc" : ""}`}>{net > 0 ? "+" : net < 0 ? "-" : ""}{won(Math.abs(net))}원</span>
       </div>
       <section className="card tight">
-        {dayTx.length ? dayTx.map((t) => <TxRow key={t.id} tx={t} />) : (
-          <button type="button" className="empty" style={{ width: "100%" }} onClick={() => open({ date: new Date(`${sel}T12:00`) })}>
-            이 날은 기록이 없어요. 눌러서 기록하기
-          </button>
-        )}
+        {dayTx.length
+          ? dayTx.map((t) => <TxRow key={t.id} tx={t} />)
+          : <p className="empty">이 날은 기록이 없어요</p>}
+        {/* PC 에는 떠 있는 + 단추가 없어서, 고른 날에 바로 적는 길을 여기에 둔다 */}
+        <button type="button" className="day-add" onClick={() => open({ date: new Date(`${sel}T12:00`) })}>
+          <Icon name="plus" />{Number(sel.slice(8))}일에 기록하기
+        </button>
       </section>
       </div>
     </div>

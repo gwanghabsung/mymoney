@@ -9,6 +9,8 @@ export type Category = {
   icon: string;
   color: string;
   is_fixed: boolean;
+  /** 이 큰 카테고리는 '관리비' 섹션으로 묶는다 (공과금·통신·구독) */
+  is_utility: boolean;
   sort: number;
   hidden: boolean;
 };

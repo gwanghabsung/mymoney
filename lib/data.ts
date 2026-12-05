@@ -1,11 +1,13 @@
 "use client";
 
+import { useMemo } from "react";
 import useSWR, { mutate } from "swr";
 import { useReady } from "./ready";
 import { callApi } from "./push-client";
 import { sb } from "./supabase";
 import { holdingStat } from "./stock";
 import { addMonths, monthStart } from "./format";
+import { buildUtility, utilCatIds, utilMonths, type UtilTx } from "./utility";
 import type { RecurringRule } from "./recurring";
 import type {
   Account, AssetGroup, AssetReview, Budget, CatKind, Category, DividendGoal, Holding, Kind, Report, Total, Trade, Tx,
@@ -132,6 +134,37 @@ export function useAccountTx(id: string | null, limit = 200) {
         .order("occurred_at", { ascending: false }).limit(limit),
     ).then((rows) => rows.map((r) => ({ ...r, amount: Number(r.amount) }))),
   );
+}
+
+/**
+ * 관리비 묶음에 든 카테고리의 기록 (fromMonth 부터 지금까지).
+ * 항목이 열 개 안팎이라 몇 달치를 받아도 줄이 적다.
+ */
+export function useUtilityTx(catIds: string[], fromMonth: string) {
+  const key = catIds.slice().sort().join(",");
+  return useData(catIds.length ? ["util-tx", key, fromMonth] : null, () =>
+    allRows<UtilTx>((a, b) =>
+      sb().from("transactions").select("amount, occurred_at, memo, category_id")
+        .eq("kind", "expense").in("category_id", catIds)
+        .gte("occurred_at", monthStart(fromMonth).toISOString())
+        .order("occurred_at", { ascending: false }).range(a, b),
+    ).then((rows) => rows.map((r) => ({ ...r, amount: Number(r.amount) }))),
+  );
+}
+
+/** 관리비 화면이 쓰는 것 한 묶음: 카테고리 + 정기지출 + 실제로 나간 돈 */
+export function useUtility() {
+  const { data: cats } = useCategories();
+  const { data: rules } = useRecurring();
+  const months = useMemo(() => utilMonths(), []);
+  const ids = useMemo(() => utilCatIds(cats), [cats]);
+  const { data: txs } = useUtilityTx(ids, months[0]);
+  return {
+    utility: useMemo(() => buildUtility(cats, rules, txs), [cats, rules, txs]),
+    /** 카테고리와 정기지출이 오면 화면을 그린다. 지난 금액은 조금 늦게 채워져도 된다 */
+    ready: !!cats && !!rules,
+    counting: !txs,
+  };
 }
 
 export function useBudgets(month: string) {
@@ -396,7 +429,8 @@ export function useInboxCount() {
 
 const refreshMoney = () =>
   mutate((key) => Array.isArray(key)
-    && ["tx", "acc-tx", "totals", "range-totals", "month-totals", "tx-span", "accounts", "div-tx"].includes(key[0] as string));
+    && ["tx", "acc-tx", "totals", "range-totals", "month-totals", "tx-span", "accounts", "div-tx", "util-tx"]
+      .includes(key[0] as string));
 
 export async function saveTx(input: TxInput) {
   const { id, ...row } = input;
