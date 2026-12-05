@@ -40,6 +40,7 @@ export function RuleForm({ rule, cats, acc, onDone, utility = false, presetTop =
   const topId = picked?.parent_id ?? picked?.id ?? null;
   // 큰 카테고리를 아직 안 골랐으면 세부도 없다 (topId 가 null 이면 큰 카테고리가 몽땅 걸린다)
   const subs = topId ? cats.filter((c) => c.parent_id === topId && (!c.hidden || c.id === catId)) : [];
+  const topCat = tops.find((c) => c.id === topId);
   const usable = acc.accounts.filter((a) => (!a.hidden && !a.closed_on) || a.id === accId || a.id === toId);
   // 상품·증권 계좌에서는 돈이 나가지 않는다 (옮기기만 된다)
   const payable = kind === "expense" ? spendableAccounts(acc, usable, accId) : usable;
@@ -86,16 +87,20 @@ export function RuleForm({ rule, cats, acc, onDone, utility = false, presetTop =
               <button key={c.id} type="button" className={`chip soft${topId === c.id ? " on" : ""}`} onClick={() => setCatId(c.id)}>{c.name}</button>
             ))}
           </div>
-          {subs.length > 0 && (
-            <>
-              {utility && <p className="lbl" style={{ marginBottom: 8 }}>무엇인가요?</p>}
-              <div className="chips wrap" style={utility ? undefined : { marginTop: 8 }}>
+          {/* 세부는 고른 카테고리 안에 있는 것이니, 칩을 나란히 두지 않고 상자로 한 칸 들여 보여 준다 */}
+          {topCat && subs.length > 0 && (
+            <div className="sub-box" style={{ marginTop: 10 }}>
+              <p className="sub-q">
+                {utility ? `${topCat.name} 중에 무엇인가요?` : `${topCat.name} 안에서 더 나눌까요?`}
+                {!utility && <span>안 골라도 돼요</span>}
+              </p>
+              <div className="sub-chips">
                 {subs.map((sc) => (
-                  <button key={sc.id} type="button" className={`chip soft${catId === sc.id ? " on" : ""}`}
+                  <button key={sc.id} type="button" className={`chip${catId === sc.id ? " on" : ""}`}
                     onClick={() => setCatId(catId === sc.id ? topId : sc.id)}>{sc.name}</button>
                 ))}
               </div>
-            </>
+            </div>
           )}
         </>
       )}
