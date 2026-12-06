@@ -3,6 +3,9 @@ import { MODEL, aiReady } from "@/lib/server/claude";
 import { reviewAssets } from "@/lib/server/claude-assets";
 import { authed, json } from "@/lib/server/push";
 
+/** AI 가 글을 쓰는 데 20초 넘게 걸린다. 기본 제한(10초)으로는 중간에 끊긴다 */
+export const maxDuration = 60;
+
 /** 앱에서 [자산 분배 봐 주기] 를 누르면 부른다. 하루에 몇 번이고 다시 받을 수 있다. */
 export async function POST(req: Request) {
   const me = await authed(req);

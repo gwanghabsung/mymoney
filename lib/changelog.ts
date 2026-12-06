@@ -10,6 +10,14 @@ export type Release = { date: string; title: string; items: string[] };
 export const CHANGELOG: Release[] = [
   {
     date: "2026-12-06",
+    title: "자산 진단이 왜 안 됐는지 알려 줘요",
+    items: [
+      "[봐 주기] 가 안 될 때 \"봐 드리지 못했어요\" 대신 **왜 안 됐는지**를 그대로 보여 줘요. 자산을 안 적었는지, AI 쪽 문제인지 구분돼요.",
+      "리포트와 자산 진단이 오래 걸려도 중간에 끊기지 않아요. AI 가 글을 쓸 시간을 넉넉히 줬어요.",
+    ],
+  },
+  {
+    date: "2026-12-06",
     title: "AI 글을 Claude 가 써요",
     items: [
       "월간 리포트와 자산 분배 진단을 **Claude Haiku 5.5** 가 써요. 전에 쓰던 AI 를 바꿨어요.",

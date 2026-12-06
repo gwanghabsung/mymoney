@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { makeAssetReview, useAssetReview } from "@/lib/data";
 import { won } from "@/lib/format";
 import { Icon, IconTile } from "../Icon";
-import { Skeleton, useBusy, useToast } from "../ui";
+import { Skeleton, useToast } from "../ui";
 import { BackBar } from "./Settings";
 
 const dateText = (iso: string) => {
@@ -16,11 +17,22 @@ const dateText = (iso: string) => {
 /** [봐 주기] 를 누르면 AI 에게 맡긴다. 끝나면 goTo 로 보낸다 */
 function useAsk(goTo?: string) {
   const router = useRouter();
-  const { run, busy } = useBusy();
+  const [busy, setBusy] = useState(false);
   const toast = useToast();
+  // 서버가 알려 주는 이유(키가 없어요, 자산을 먼저 적어 주세요)를 그대로 보여 준다
   const ask = async () => {
-    const ok = await run(() => makeAssetReview(), "봐 드리지 못했어요. 잠시 뒤에 다시 해 주세요.");
-    if (ok) { toast("자산 분배를 봤어요"); if (goTo) router.push(goTo); }
+    if (busy) return;
+    setBusy(true);
+    try {
+      await makeAssetReview();
+      toast("자산 분배를 봤어요");
+      if (goTo) router.push(goTo);
+    } catch (e) {
+      console.error(e);
+      toast((e as Error).message || "봐 드리지 못했어요. 잠시 뒤에 다시 해 주세요.");
+    } finally {
+      setBusy(false);
+    }
   };
   return { ask, busy };
 }

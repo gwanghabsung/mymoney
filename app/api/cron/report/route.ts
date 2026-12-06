@@ -2,6 +2,9 @@ import { makeReport } from "@/lib/server/make-report";
 import { addMonths } from "@/lib/server/report";
 import { adminDb, json, kstNow, pushReady, sendToSubs } from "@/lib/server/push";
 
+/** 여러 사람 리포트를 이어서 쓴다. 기본 제한으로는 중간에 끊긴다 */
+export const maxDuration = 300;
+
 /**
  * 매월 1일 아침에 Supabase(pg_cron)가 부른다. 지난달 리포트를 만들고 알림을 보낸다.
  * 이미 있으면 건너뛴다. 한 사람이라도 실패해도 나머지는 계속한다.
