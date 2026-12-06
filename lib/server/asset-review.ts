@@ -7,7 +7,7 @@ import type { AssetReviewInput, Holding, ProductType } from "../types";
 import { addMonths } from "./report";
 import { kstNow } from "./push";
 
-type Group = { id: string; name: string; kind: string; hidden: boolean; is_product: boolean; is_stock: boolean };
+type Group = { id: string; name: string; kind: string; is_product: boolean; is_stock: boolean };
 type Account = {
   id: string; group_id: string; opening_balance: number; hidden: boolean; closed_on: string | null;
   product_type: ProductType | null; rate_pct: number | null; monthly_amount: number | null;
@@ -32,7 +32,7 @@ async function all<T>(make: (from: number, to: number) => PromiseLike<{ data: T[
 export async function buildAssetInput(db: SupabaseClient, userId: string): Promise<AssetReviewInput> {
   const now = kstNow();
   const [groups, accounts, holdings, rules, settings, balances] = await Promise.all([
-    all<Group>((a, b) => db.from("asset_groups").select("id, name, kind, hidden, is_product, is_stock").eq("user_id", userId).range(a, b)),
+    all<Group>((a, b) => db.from("asset_groups").select("id, name, kind, is_product, is_stock").eq("user_id", userId).range(a, b)),
     all<Account>((a, b) => db.from("accounts")
       .select("id, group_id, opening_balance, hidden, closed_on, product_type, rate_pct, monthly_amount")
       .eq("user_id", userId).range(a, b)),
@@ -57,7 +57,8 @@ export async function buildAssetInput(db: SupabaseClient, userId: string): Promi
     sumBy.set(h.group_id, (sumBy.get(h.group_id) ?? 0) + v);
   }
 
-  const shown = groups.filter((g) => !g.hidden && (sumBy.get(g.id) ?? 0) !== 0);
+  // 그룹에는 숨기기가 없다. 숨기기는 통장(accounts)과 종목(holdings) 쪽에만 있다
+  const shown = groups.filter((g) => (sumBy.get(g.id) ?? 0) !== 0);
   const assetTotal = shown.filter((g) => g.kind !== "debt").reduce((t, g) => t + (sumBy.get(g.id) ?? 0), 0);
   const debtTotal = shown.filter((g) => g.kind === "debt").reduce((t, g) => t - (sumBy.get(g.id) ?? 0), 0);
 
