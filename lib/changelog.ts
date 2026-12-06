@@ -9,6 +9,15 @@ export type Release = { date: string; title: string; items: string[] };
 
 export const CHANGELOG: Release[] = [
   {
+    date: "2026-12-06",
+    title: "AI 글을 Claude 가 써요",
+    items: [
+      "월간 리포트와 자산 분배 진단을 **Claude Haiku 5.5** 가 써요. 전에 쓰던 AI 를 바꿨어요.",
+      "말투와 규칙(줄표·이모지·영어 안 쓰기, 고정비는 안 혼내기, 종목 추천 안 하기)은 그대로예요.",
+      "숫자는 여전히 코드가 다 세요. AI 는 그 숫자로 글만 써요.",
+    ],
+  },
+  {
     date: "2026-12-05",
     title: "홈이 오늘 하루 리포트가 됐어요",
     items: [

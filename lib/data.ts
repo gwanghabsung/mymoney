@@ -387,7 +387,7 @@ export function useReportMonths() {
     must<{ month: string; grade: string }[]>(sb().from("reports").select("month, grade").order("month", { ascending: false })));
 }
 
-/** 리포트를 만들거나 다시 쓴다. 서버가 Gemini 를 부른다 */
+/** 리포트를 만들거나 다시 쓴다. 서버가 Claude 를 부른다 */
 export async function makeReport(month: string, rewrite = false) {
   await callApi("/api/report/run", { month, rewrite });
   await mutate(["report", month]);

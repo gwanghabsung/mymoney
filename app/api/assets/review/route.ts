@@ -1,13 +1,13 @@
 import { buildAssetInput } from "@/lib/server/asset-review";
-import { MODEL, geminiReady } from "@/lib/server/gemini";
-import { reviewAssets } from "@/lib/server/gemini-assets";
+import { MODEL, aiReady } from "@/lib/server/claude";
+import { reviewAssets } from "@/lib/server/claude-assets";
 import { authed, json } from "@/lib/server/push";
 
 /** 앱에서 [자산 분배 봐 주기] 를 누르면 부른다. 하루에 몇 번이고 다시 받을 수 있다. */
 export async function POST(req: Request) {
   const me = await authed(req);
   if (!me) return json({ error: "로그인이 필요해요" }, 401);
-  if (!geminiReady()) return json({ error: "GEMINI_API_KEY 가 없어요" }, 503);
+  if (!aiReady()) return json({ error: "ANTHROPIC_API_KEY 가 없어요" }, 503);
 
   try {
     const input = await buildAssetInput(me.db, me.userId);

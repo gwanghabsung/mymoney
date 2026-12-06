@@ -1,8 +1,61 @@
-// 서버 전용. Gemini 에 리포트를 맡긴다. 키는 서버 환경 변수에만 둔다.
+// 서버 전용. Claude 에 리포트를 맡긴다. 키는 서버 환경 변수에만 둔다.
+import Anthropic from "@anthropic-ai/sdk";
 import type { ReportInput, ReportOutput } from "../types";
 
-export const MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
-export const geminiReady = () => !!process.env.GEMINI_API_KEY;
+export const MODEL = process.env.ANTHROPIC_MODEL || "claude-haiku-5-5";
+export const aiReady = () => !!process.env.ANTHROPIC_API_KEY;
+
+let client: Anthropic | null = null;
+const sdk = () => (client ??= new Anthropic());
+
+/**
+ * 스키마에 맞는 JSON 하나를 받아 온다. 글을 맡기는 곳은 다 이 함수를 쓴다.
+ *
+ * 스키마는 그냥 JSON 스키마다. 객체마다 additionalProperties 를 false 로 둬야 하고,
+ * maxItems 같은 개수 제한은 받지 않으니 분량은 시스템 글에 말로 적는다.
+ * Haiku 는 생각하기가 늘 켜져 있어서 temperature 를 못 바꾼다. 깊이는 effort 로 조절한다.
+ */
+export async function askJson<T>(opts: {
+  system: string;
+  user: string;
+  schema: Record<string, unknown>;
+  maxTokens?: number;
+}): Promise<T> {
+  let res;
+  try {
+    res = await sdk().messages.create({
+      model: MODEL,
+      max_tokens: opts.maxTokens ?? 8000,
+      system: opts.system,
+      messages: [{ role: "user", content: opts.user }],
+      output_config: { effort: "medium", format: { type: "json_schema", schema: opts.schema } },
+    });
+  } catch (e) {
+    throw asKorean(e);
+  }
+
+  if (res.stop_reason === "refusal") {
+    throw new Error(`Claude 가 답하기를 거절했어요${res.stop_details?.category ? ` (${res.stop_details.category})` : ""}`);
+  }
+  if (res.stop_reason === "max_tokens") throw new Error("답이 너무 길어 끊겼어요. 다시 해 주세요");
+
+  const text = res.content.map((b) => (b.type === "text" ? b.text : "")).join("");
+  if (!text.trim()) throw new Error("Claude 가 빈 답을 보냈어요");
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new Error("Claude 가 보낸 답이 JSON 이 아니에요");
+  }
+}
+
+/** API 쪽 오류를 사용자가 읽을 수 있는 말로 바꾼다 */
+function asKorean(e: unknown): Error {
+  if (e instanceof Anthropic.AuthenticationError) return new Error("ANTHROPIC_API_KEY 가 잘못됐어요");
+  if (e instanceof Anthropic.RateLimitError) return new Error("요청이 몰렸어요. 조금 뒤에 다시 해 주세요");
+  if (e instanceof Anthropic.APIConnectionError) return new Error("Claude 에 닿지 못했어요. 잠시 뒤에 다시 해 주세요");
+  if (e instanceof Anthropic.APIError) return new Error(`Claude ${e.status ?? ""} ${e.message}`.trim());
+  return e as Error;
+}
 
 const SYSTEM = `당신은 자취하는 사용자의 개인 가계부 코치입니다. 매달 한 번, 지난달 가계부 숫자를 받아 한국어 리포트를 씁니다.
 목표는 단 하나, 사용자가 다음 달에 돈을 더 잘 쓰게 만드는 것입니다. 기분 좋게 해 주는 것이 목표가 아닙니다.
@@ -44,7 +97,7 @@ const SYSTEM = `당신은 자취하는 사용자의 개인 가계부 코치입�
 [분량]
 - headline: 35자 안. 이번 달을 한 줄로. 숫자 하나를 넣습니다.
 - summary: 두 문장.
-- praise: 최대 3개, scold: 최대 3개, next_actions: 정확히 3개 이하, budget_suggestions: 최대 2개.
+- praise: 최대 3개, scold: 최대 3개, next_actions: 3개 이하, budget_suggestions: 최대 2개. promise_check 는 previous_promises 에 있는 것만큼만 씁니다.
 - 전체를 휴대폰 한 화면 반에서 두 화면 안에 읽을 수 있게 씁니다.
 
 [말투 예시]
@@ -60,56 +113,34 @@ const SYSTEM = `당신은 자취하는 사용자의 개인 가계부 코치입�
 
 입력은 JSON 하나로 옵니다. 출력은 주어진 JSON 스키마에 맞는 JSON 하나만 냅니다. grade는 입력값을 그대로 씁니다.`;
 
-const SCHEMA = {
-  type: "OBJECT",
-  properties: {
-    grade: { type: "STRING", enum: ["잘했어요", "아쉬워요", "정신 차려요"] },
-    headline: { type: "STRING" },
-    summary: { type: "STRING" },
-    praise: {
-      type: "ARRAY", maxItems: 3,
-      items: { type: "OBJECT", properties: { title: { type: "STRING" }, detail: { type: "STRING" } }, required: ["title", "detail"] },
-    },
-    scold: {
-      type: "ARRAY", maxItems: 3,
-      items: {
-        type: "OBJECT",
-        properties: { category: { type: "STRING" }, fact: { type: "STRING" }, why: { type: "STRING" }, rule: { type: "STRING" } },
-        required: ["category", "fact", "why", "rule"],
-      },
-    },
-    promise_check: {
-      type: "ARRAY",
-      items: {
-        type: "OBJECT",
-        properties: { promise: { type: "STRING" }, result: { type: "STRING", enum: ["지켰어요", "못 지켰어요"] }, comment: { type: "STRING" } },
-        required: ["promise", "result", "comment"],
-      },
-    },
-    next_actions: {
-      type: "ARRAY", maxItems: 3,
-      items: {
-        type: "OBJECT",
-        properties: {
-          text: { type: "STRING" }, category: { type: "STRING" },
-          kind: { type: "STRING", enum: ["금액 한도", "횟수 한도", "기록 습관"] }, limit: { type: "NUMBER" },
-        },
-        required: ["text", "kind"],
-      },
-    },
-    budget_suggestions: {
-      type: "ARRAY", maxItems: 2,
-      items: {
-        type: "OBJECT",
-        properties: { category: { type: "STRING" }, current: { type: "NUMBER" }, suggested: { type: "NUMBER" }, reason: { type: "STRING" } },
-        required: ["category", "current", "suggested", "reason"],
-      },
-    },
-    closing: { type: "STRING" },
+const str = { type: "string" } as const;
+const obj = (properties: Record<string, unknown>, required: string[]) =>
+  ({ type: "object", properties, required, additionalProperties: false });
+const arr = (items: unknown) => ({ type: "array", items });
+
+const SCHEMA = obj(
+  {
+    grade: { type: "string", enum: ["잘했어요", "아쉬워요", "정신 차려요"] },
+    headline: str,
+    summary: str,
+    praise: arr(obj({ title: str, detail: str }, ["title", "detail"])),
+    scold: arr(obj({ category: str, fact: str, why: str, rule: str }, ["category", "fact", "why", "rule"])),
+    promise_check: arr(obj(
+      { promise: str, result: { type: "string", enum: ["지켰어요", "못 지켰어요"] }, comment: str },
+      ["promise", "result", "comment"],
+    )),
+    next_actions: arr(obj(
+      { text: str, category: str, kind: { type: "string", enum: ["금액 한도", "횟수 한도", "기록 습관"] }, limit: { type: "number" } },
+      ["text", "kind"],
+    )),
+    budget_suggestions: arr(obj(
+      { category: str, current: { type: "number" }, suggested: { type: "number" }, reason: str },
+      ["category", "current", "suggested", "reason"],
+    )),
+    closing: str,
   },
-  required: ["grade", "headline", "summary", "praise", "scold", "next_actions", "closing"],
-  propertyOrdering: ["grade", "headline", "summary", "praise", "scold", "promise_check", "next_actions", "budget_suggestions", "closing"],
-};
+  ["grade", "headline", "summary", "praise", "scold", "next_actions", "closing"],
+);
 
 /** 리포트 글 전체를 한 줄로 이어 검사용으로 쓴다 */
 function allText(o: ReportOutput) {
@@ -135,38 +166,19 @@ function breaks(o: ReportOutput, input: ReportInput) {
   return null;
 }
 
-type Part = { text?: string };
-type GeminiRes = { candidates?: { content?: { parts?: Part[] }; finishReason?: string }[]; error?: { message?: string } };
-
 async function once(input: ReportInput, extra?: string): Promise<ReportOutput> {
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
-    method: "POST",
-    headers: { "content-type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY! },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: extra ? `${SYSTEM}\n\n[다시 쓰는 이유]\n${extra}` : SYSTEM }] },
-      contents: [{ role: "user", parts: [{ text: `지난달 가계부입니다.\n${JSON.stringify(input)}` }] }],
-      generationConfig: {
-        temperature: 0.7,
-        responseMimeType: "application/json",
-        responseSchema: SCHEMA,
-        maxOutputTokens: 4096,
-        thinkingConfig: { thinkingBudget: 1024 },
-      },
-    }),
+  const out = await askJson<ReportOutput>({
+    system: extra ? `${SYSTEM}\n\n[다시 쓰는 이유]\n${extra}` : SYSTEM,
+    user: `지난달 가계부입니다.\n${JSON.stringify(input)}`,
+    schema: SCHEMA,
+    maxTokens: 8000,
   });
-  const body = (await res.json().catch(() => ({}))) as GeminiRes;
-  if (!res.ok) throw new Error(body.error?.message ?? `Gemini ${res.status}`);
-  const first = body.candidates?.[0];
-  const text = first?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
-  if (!text.trim()) {
-    if (first?.finishReason === "MAX_TOKENS") throw new Error("답이 너무 길어 끊겼어요. 다시 해 주세요");
-    throw new Error(first?.finishReason ? `Gemini 가 답을 멈췄어요 (${first.finishReason})` : "Gemini 가 빈 답을 보냈어요");
-  }
-  const out = JSON.parse(text) as ReportOutput;
   out.grade = input.grade;          // 등급은 코드가 정한 값으로 고정
-  out.praise ??= [];
-  out.scold ??= [];
-  out.next_actions ??= [];
+  // 개수 제한은 스키마가 못 받으니(JSON 스키마에서 안 되는 제약) 받아 온 뒤에 코드가 자른다
+  out.praise = (out.praise ?? []).slice(0, 3);
+  out.scold = (out.scold ?? []).slice(0, 3);
+  out.next_actions = (out.next_actions ?? []).slice(0, 3);
+  if (out.budget_suggestions) out.budget_suggestions = out.budget_suggestions.slice(0, 2);
   return out;
 }
 

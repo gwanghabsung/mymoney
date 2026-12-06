@@ -111,10 +111,10 @@ npx web-push generate-vapid-keys
 
 지난달 기록을 AI가 읽고 잘한 것과 새는 곳을 짚어 줘요. **통계 > 월간 맨 위 배너**에서 열어요.
 
-**쓰려면** [aistudio.google.com/apikey](https://aistudio.google.com/apikey) 에서 키를 만들어 Vercel 환경 변수에 넣어요.
+**쓰려면** [console.anthropic.com](https://console.anthropic.com/settings/keys) 에서 키를 만들어 Vercel 환경 변수에 넣어요.
 
-- `GEMINI_API_KEY` (비밀, 서버에서만 써요)
-- `GEMINI_MODEL` 은 안 넣으면 `gemini-2.5-flash` 예요. 모델이 바뀌면 여기만 고치면 돼요.
+- `ANTHROPIC_API_KEY` (비밀, 서버에서만 써요)
+- `ANTHROPIC_MODEL` 은 안 넣으면 `claude-haiku-5-5` 예요. 모델이 바뀌면 여기만 고치면 돼요.
 - 예약으로 저절로 나오게 하려면 [0008_report_cron.sql](supabase/migrations/0008_report_cron.sql)을 실행하고 `SUPABASE_SECRET_KEY` 와 `CRON_SECRET` 도 넣어요.
 
 **어떻게 쓰나요**
@@ -155,7 +155,7 @@ npx web-push generate-vapid-keys
 
 ## AI 자산 분배 진단
 
-**자산 탭 > [봐 주기]** 를 누르면 지금 적어 둔 자산으로 짜임새를 봐 드려요. 월간 리포트와 같은 `GEMINI_API_KEY` 를 써요.
+**자산 탭 > [봐 주기]** 를 누르면 지금 적어 둔 자산으로 짜임새를 봐 드려요. 월간 리포트와 같은 `ANTHROPIC_API_KEY` 를 써요.
 
 - **숫자는 모두 코드가 세요.** 그룹별 금액과 비율, 바로 쓸 수 있는 돈이 한 달 지출의 몇 달치인지, 상품의 가중 평균 이율, 목표까지 매달 얼마가 필요한지까지 코드가 내고 AI 는 그 숫자로 말만 써요.
 - **보는 것은 짜임새예요.** 비상금이 얇은지, 한쪽에 쏠렸는지, 빚이 얼마인지, 목표 속도가 맞는지를 봐요.
@@ -236,7 +236,7 @@ npx web-push generate-vapid-keys
 - [x] 6단계: 정기지출(월반복, 바로 기록·확인 후), 자동기록 확인 화면
 - [x] 7단계: 자동기록(붙여넣기, 아이폰 단축어 문자)
 - [ ] 8단계: 배당 탭
-- [ ] 9단계: AI 월간 리포트(Gemini)
+- [ ] 9단계: AI 월간 리포트(Claude)
 
 ## 폴더
 

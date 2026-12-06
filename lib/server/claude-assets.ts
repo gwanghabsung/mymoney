@@ -1,6 +1,6 @@
-// 서버 전용. 자산 분배 진단 글을 Gemini 에 맡긴다. 숫자는 코드가 다 세어서 보낸다.
+// 서버 전용. 자산 분배 진단 글을 Claude 에 맡긴다. 숫자는 코드가 다 세어서 보낸다.
 import type { AssetReviewInput, AssetReviewOutput } from "../types";
-import { MODEL } from "./gemini";
+import { askJson } from "./claude";
 
 const SYSTEM = `당신은 자취하는 사용자의 개인 자산 코치입니다. 사용자가 적어 둔 자산 숫자를 받아 한국어로 "자산 분배 진단"을 씁니다.
 보는 것은 딱 하나, 돈이 어디에 어떻게 나뉘어 있는지의 짜임새입니다.
@@ -50,32 +50,22 @@ moves text: "통장에 비상금 200만원을 먼저 채우기"
 
 입력은 JSON 하나로 옵니다. 출력은 주어진 JSON 스키마에 맞는 JSON 하나만 냅니다.`;
 
-const SCHEMA = {
-  type: "OBJECT",
-  properties: {
-    headline: { type: "STRING" },
-    summary: { type: "STRING" },
-    good: {
-      type: "ARRAY", maxItems: 3,
-      items: { type: "OBJECT", properties: { title: { type: "STRING" }, detail: { type: "STRING" } }, required: ["title", "detail"] },
-    },
-    risks: {
-      type: "ARRAY", maxItems: 3,
-      items: {
-        type: "OBJECT",
-        properties: { title: { type: "STRING" }, fact: { type: "STRING" }, why: { type: "STRING" }, fix: { type: "STRING" } },
-        required: ["title", "fact", "why", "fix"],
-      },
-    },
-    moves: {
-      type: "ARRAY", maxItems: 3,
-      items: { type: "OBJECT", properties: { text: { type: "STRING" }, why: { type: "STRING" } }, required: ["text", "why"] },
-    },
-    closing: { type: "STRING" },
+const str = { type: "string" } as const;
+const obj = (properties: Record<string, unknown>, required: string[]) =>
+  ({ type: "object", properties, required, additionalProperties: false });
+const arr = (items: unknown) => ({ type: "array", items });
+
+const SCHEMA = obj(
+  {
+    headline: str,
+    summary: str,
+    good: arr(obj({ title: str, detail: str }, ["title", "detail"])),
+    risks: arr(obj({ title: str, fact: str, why: str, fix: str }, ["title", "fact", "why", "fix"])),
+    moves: arr(obj({ text: str, why: str }, ["text", "why"])),
+    closing: str,
   },
-  required: ["headline", "summary", "good", "risks", "moves", "closing"],
-  propertyOrdering: ["headline", "summary", "good", "risks", "moves", "closing"],
-};
+  ["headline", "summary", "good", "risks", "moves", "closing"],
+);
 
 const allText = (o: AssetReviewOutput) => [
   o.headline, o.summary, o.closing,
@@ -96,37 +86,17 @@ function breaks(o: AssetReviewOutput) {
   return null;
 }
 
-type Part = { text?: string };
-type GeminiRes = { candidates?: { content?: { parts?: Part[] }; finishReason?: string }[]; error?: { message?: string } };
-
 async function once(input: AssetReviewInput, extra?: string): Promise<AssetReviewOutput> {
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
-    method: "POST",
-    headers: { "content-type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY! },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: extra ? `${SYSTEM}\n\n[다시 쓰는 이유]\n${extra}` : SYSTEM }] },
-      contents: [{ role: "user", parts: [{ text: `지금 자산입니다.\n${JSON.stringify(input)}` }] }],
-      generationConfig: {
-        temperature: 0.6,
-        responseMimeType: "application/json",
-        responseSchema: SCHEMA,
-        maxOutputTokens: 3072,
-        thinkingConfig: { thinkingBudget: 1024 },
-      },
-    }),
+  const out = await askJson<AssetReviewOutput>({
+    system: extra ? `${SYSTEM}\n\n[다시 쓰는 이유]\n${extra}` : SYSTEM,
+    user: `지금 자산입니다.\n${JSON.stringify(input)}`,
+    schema: SCHEMA,
+    maxTokens: 6000,
   });
-  const body = (await res.json().catch(() => ({}))) as GeminiRes;
-  if (!res.ok) throw new Error(body.error?.message ?? `Gemini ${res.status}`);
-  const first = body.candidates?.[0];
-  const text = first?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
-  if (!text.trim()) {
-    if (first?.finishReason === "MAX_TOKENS") throw new Error("답이 너무 길어 끊겼어요. 다시 해 주세요");
-    throw new Error(first?.finishReason ? `Gemini 가 답을 멈췄어요 (${first.finishReason})` : "Gemini 가 빈 답을 보냈어요");
-  }
-  const out = JSON.parse(text) as AssetReviewOutput;
-  out.good ??= [];
-  out.risks ??= [];
-  out.moves ??= [];
+  // 개수 제한은 스키마가 못 받으니 받아 온 뒤에 코드가 자른다
+  out.good = (out.good ?? []).slice(0, 3);
+  out.risks = (out.risks ?? []).slice(0, 3);
+  out.moves = (out.moves ?? []).slice(0, 3);
   return out;
 }
 
