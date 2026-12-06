@@ -102,7 +102,10 @@ export type Trade = {
 export type Tx = {
   id: string;
   kind: Kind;
+  /** 원. 달러로 들어온 돈은 들어온 날 환율로 바꿔 넣은 값 */
   amount: number;
+  /** 달러로 들어왔으면 그 달러 금액. null 이면 원으로 들어온 평범한 기록 */
+  amount_usd: number | null;
   occurred_at: string;
   category_id: string | null;
   account_id: string | null;

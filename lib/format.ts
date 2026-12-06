@@ -1,6 +1,8 @@
 // 금액·날짜 표시. 앱은 한국 시간 기준이고 기기 시간대도 한국이라고 가정한다.
 
 export const won = (n: number) => Math.round(n).toLocaleString("ko-KR");
+/** 달러는 센트까지 적는다. "12.34", "1,205.00" */
+export const usd = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** 10만 원 넘으면 "55만"처럼 줄임 (달력 칸, 그래프 눈금) */
 export const short = (n: number) =>

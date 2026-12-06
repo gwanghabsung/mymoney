@@ -86,9 +86,9 @@ function TxForm({ args, onDone }: { args: OpenArgs; onDone: () => void }) {
   const [holding, setHolding] = useState<string | null>(tx?.holding_id ?? null);
   // 전에 적어 둔 메모에서 골라 준다 ("닭" 만 쳐도 "닭가슴살")
   const { data: hints } = useMemoHints(useDebounced(memo), kind);
-  // 달러로 들어온 배당은 달러로 적고 환율로 바꿔 저장한다
-  const [usdOn, setUsdOn] = useState(false);
-  const [usdText, setUsdText] = useState("");
+  // 달러로 들어온 배당은 달러로 적어 두고, 원 금액도 그날 환율로 같이 넣는다
+  const [usdOn, setUsdOn] = useState(tx?.amount_usd != null);
+  const [usdText, setUsdText] = useState(tx?.amount_usd == null ? "" : String(tx.amount_usd));
   const rate = Number(settings?.usd_krw ?? USD_KRW_DEFAULT);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -116,6 +116,8 @@ function TxForm({ args, onDone }: { args: OpenArgs; onDone: () => void }) {
   const subs = (cats ?? []).filter((c) => c.parent_id === topId && (!c.hidden || c.id === subId));
   const topCat = tops.find((c) => c.id === topId);
 
+  const usdMode = pickHolding && usdOn;
+  const usdNum = Number(usdText) || 0;
   const ready = amount > 0 && (kind === "transfer" ? !!accountId && !!toAccountId && accountId !== toAccountId : !!topId);
 
   function changeKind(k: Kind) {
@@ -143,12 +145,16 @@ function TxForm({ args, onDone }: { args: OpenArgs; onDone: () => void }) {
         to_account_id: kind === "transfer" ? toAccountId : null,
         memo: memo.trim() || null,
         holding_id: pickHolding ? holding : null,
+        // 달러로 들어온 돈은 달러 금액을 그대로 남긴다. amount(원) 은 이 환율로 바꾼 값
+        amount_usd: usdMode && usdNum > 0 ? usdNum : null,
       });
     });
     if (!ok) return;
     if (accountId) writeLast(kind, accountId);
     args.onSaved?.();
-    toast(tx ? "고쳤어요" : `${won(amount)}원 ${KIND_LABEL[kind]}${kind === "transfer" ? "를" : "을"} 기록했어요`);
+    toast(tx
+      ? "고쳤어요"
+      : `${usdMode ? `${usdNum.toFixed(2)}달러` : `${won(amount)}원`} ${KIND_LABEL[kind]}${kind === "transfer" ? "를" : "을"} 기록했어요`);
     onDone();
   }
 
@@ -159,7 +165,6 @@ function TxForm({ args, onDone }: { args: OpenArgs; onDone: () => void }) {
     if (ok) { toast("지웠어요"); onDone(); }
   }
 
-  const usdMode = pickHolding && usdOn;
   const amountText = usdMode ? usdText : amount ? won(amount) : "";
   const question = kind === "expense" ? "얼마를 썼나요?" : kind === "income" ? "얼마가 들어왔나요?" : "얼마를 옮겼나요?";
 
@@ -194,7 +199,8 @@ function TxForm({ args, onDone }: { args: OpenArgs; onDone: () => void }) {
       </div>
       <p className="amount-sub num">
         {usdMode
-          ? (amount > 0 ? `${won(amount)}원 · 환율 ${won(rate)}원` : `환율 ${won(rate)}원으로 바꿔 적어요`)
+          // 고치려고 열었으면 그 기록에 든 환율을 보여 준다. 새로 적는 중이면 지금 환율과 같다
+          ? (amount > 0 && usdNum > 0 ? `${won(amount)}원 · 환율 ${won(amount / usdNum)}원` : `환율 ${won(rate)}원으로 바꿔 적어요`)
           : readKorean(amount)}
       </p>
       {pickHolding && (

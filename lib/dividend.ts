@@ -11,7 +11,16 @@ export function dividendCats(cats: Category[] | undefined, goal: DividendGoal | 
 }
 
 /** 배당 기록 중 이 계산에 필요한 것만 */
-export type DivTxLite = { amount: number; occurred_at: string };
+export type DivTxLite = { amount: number; amount_usd?: number | null; occurred_at: string };
+
+/**
+ * 배당 한 건을 원으로 센다.
+ * 달러로 들어온 배당은 적어 둔 달러를 '지금' 환율로 센다. 원금과 1년치 계획도 지금 환율로 세니,
+ * 그래야 배당률이 같은 자로 재어진다. 가계부 쪽(계좌 잔액·수입 합계)은 들어온 날 환율로 넣은
+ * amount 를 그대로 쓴다.
+ */
+export const divWon = (r: DivTxLite, usdRate: number) =>
+  (r.amount_usd == null ? r.amount : Math.round(Number(r.amount_usd) * usdRate));
 
 export type DivPeriod = {
   /** "2026-11" 또는 "2026" */
@@ -83,7 +92,7 @@ export function buildDividendHistory(
   const got = new Map<string, number>();
   for (const r of rows) {
     const m = monthKey(new Date(r.occurred_at));
-    got.set(m, (got.get(m) ?? 0) + r.amount);
+    got.set(m, (got.get(m) ?? 0) + divWon(r, usdRate));
   }
   if (!got.size) return { months: [], years: [], tracked: false };
 

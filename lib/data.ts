@@ -216,7 +216,7 @@ export function useDividendGoal() {
 }
 
 export type DivTx = {
-  id: string; amount: number; occurred_at: string; memo: string | null;
+  id: string; amount: number; amount_usd: number | null; occurred_at: string; memo: string | null;
   account_id: string | null; source: string; ticker: string | null; holding_id: string | null;
 };
 
@@ -225,10 +225,12 @@ export function useDividendTx(categoryIds: string[]) {
   const key = categoryIds.slice().sort().join(",");
   return useData(categoryIds.length ? ["div-tx", key] : null, () =>
     allRows<DivTx>((a, b) =>
-      sb().from("transactions").select("id, amount, occurred_at, memo, account_id, source, ticker, holding_id")
+      sb().from("transactions").select("id, amount, amount_usd, occurred_at, memo, account_id, source, ticker, holding_id")
         .eq("kind", "income").in("category_id", categoryIds)
         .order("occurred_at", { ascending: false }).range(a, b),
-    ).then((rows) => rows.map((r) => ({ ...r, amount: Number(r.amount) }))),
+    ).then((rows) => rows.map((r) => ({
+      ...r, amount: Number(r.amount), amount_usd: r.amount_usd == null ? null : Number(r.amount_usd),
+    }))),
   );
 }
 

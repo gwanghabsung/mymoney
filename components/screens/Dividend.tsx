@@ -6,9 +6,9 @@ import {
   byId, saveDividendGoal, useSettings, useAccounts, useCategories, useDividendGoal, useDividendTx, useHoldings,
   useMonthTx, useTrades,
 } from "@/lib/data";
-import { buildDividendHistory, dividendCats, type DivPeriod } from "@/lib/dividend";
+import { buildDividendHistory, divWon, dividendCats, type DivPeriod } from "@/lib/dividend";
 import { USD_KRW_DEFAULT, freqLabel, holdingStat, matchesHolding, plannedYear, plannedYieldPct } from "@/lib/stock";
-import { addMonths, hhmm, josa, monthKey, onlyDigits, parseMonth, short, won } from "@/lib/format";
+import { addMonths, hhmm, josa, monthKey, onlyDigits, parseMonth, short, usd, won } from "@/lib/format";
 import type { AssetGroup, Category, DividendGoal, Holding } from "@/lib/types";
 import { Icon, IconTile } from "../Icon";
 import { useOpenTx } from "../TxSheet";
@@ -61,10 +61,12 @@ export function Dividend() {
   for (const r of rows) {
     const d = new Date(r.occurred_at);
     const m = monthKey(d);
-    allTime += r.amount;
-    if (d.getFullYear() === thisYearNum) thisYear += r.amount;
-    if (m === thisMonth) thisMonthGot += r.amount;
-    perMonth.set(m, (perMonth.get(m) ?? 0) + r.amount);
+    // 달러로 들어온 배당은 지금 환율로 센다. 원금도 지금 환율이라 그래야 배당률이 맞는다
+    const w = divWon(r, usdRate);
+    allTime += w;
+    if (d.getFullYear() === thisYearNum) thisYear += w;
+    if (m === thisMonth) thisMonthGot += w;
+    perMonth.set(m, (perMonth.get(m) ?? 0) + w);
     const h = live.find((x) => matchesHolding(x, r));
     if (!h) continue;
     ownerOf.set(r.id, h);
@@ -78,8 +80,8 @@ export function Dividend() {
     return {
       h,
       matched,
-      got: matched.reduce((t, r) => t + r.amount, 0),
-      last12: matched.reduce((t, r) => t + (last12Set.has(monthKey(new Date(r.occurred_at))) ? r.amount : 0), 0),
+      got: matched.reduce((t, r) => t + divWon(r, usdRate), 0),
+      last12: matched.reduce((t, r) => t + (last12Set.has(monthKey(new Date(r.occurred_at))) ? divWon(r, usdRate) : 0), 0),
       value: holdingStat(h, 0, usdRate).value,
       plan: plannedYear(h, usdRate),
     };
@@ -134,7 +136,7 @@ export function Dividend() {
   const periods = span === "month" ? history.months : history.years;
   const accName = (id: string | null) => (id ? acc.accounts.find((a) => a.id === id)?.name ?? "" : "");
   const needsSetup = !divCat || (byHoldings ? perHolding.length === 0 : groupIds.length === 0);
-  const unmatched = rows.filter((r) => !matchedIds.has(r.id)).reduce((t, r) => t + r.amount, 0);
+  const unmatched = rows.filter((r) => !matchedIds.has(r.id)).reduce((t, r) => t + divWon(r, usdRate), 0);
   const holdingOf = (id: string) => ownerOf.get(id) ?? null;
 
   return (
@@ -302,9 +304,15 @@ export function Dividend() {
                 <IconTile name={divCat?.icon ?? "coins"} color={divCat?.color ?? "#9a6a12"} />
                 <span className="main">
                   <span className="t">{r.memo || divCat?.name || "배당금"}</span>
-                  <span className="s">{dayText(r.occurred_at)} · {holdingOf(r.id)?.name || accName(r.account_id) || hhmm(new Date(r.occurred_at))}</span>
+                  <span className="s">
+                    {dayText(r.occurred_at)} · {holdingOf(r.id)?.name || accName(r.account_id) || hhmm(new Date(r.occurred_at))}
+                  </span>
                 </span>
-                <span className="amt num inc">+{won(r.amount)}원</span>
+                <span className="amt num inc">
+                  {r.amount_usd == null
+                    ? <>+{won(r.amount)}원</>
+                    : <>+{usd(Number(r.amount_usd))}달러<small>{won(divWon(r, usdRate))}원</small></>}
+                </span>
               </div>
             )) : <p className="empty">배당금을 수입으로 기록하면 여기에 쌓여요</p>}
           </section>

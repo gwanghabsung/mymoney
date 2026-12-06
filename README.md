@@ -24,6 +24,7 @@
    - `0016_asset_review.sql` AI 자산 분배 진단
    - `0017_memo_suggest.sql` 메모 말 추천
    - `0018_utility.sql` 관리비 묶음(공과금·통신·구독)
+   - `0019_tx_usd.sql` 달러로 들어온 배당금
 3. **Authentication > Sign In / Providers > Email**
    - "Confirm email"을 끄면 가입 바로 로그인돼요. 켜 두면 메일 확인 후 로그인.
 4. **Project Settings > API Keys**에서 URL과 Publishable key(또는 anon key)를 복사해 `.env.local`에 넣기. 형식은 [.env.example](.env.example).

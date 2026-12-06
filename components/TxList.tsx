@@ -1,7 +1,7 @@
 "use client";
 
 import { byId, useAccounts, useCategories } from "@/lib/data";
-import { dateKey, dayLabel, hhmm, won } from "@/lib/format";
+import { dateKey, dayLabel, hhmm, usd, won } from "@/lib/format";
 import type { Category, Tx } from "@/lib/types";
 import { IconTile } from "./Icon";
 import { useOpenTx } from "./TxSheet";
@@ -50,7 +50,8 @@ export function TxRow({ tx, from }: { tx: Tx; from?: string | null }) {
       </span>
       <span className={`amt num${tone}`} style={tx.kind === "transfer" && !tone ? { color: "var(--ink3)" } : undefined}>
         {sign}{won(tx.amount)}원
-        <small>{hhmm(new Date(tx.occurred_at))}</small>
+        {/* 달러로 들어온 돈은 들어온 달러를 그대로 밝힌다. 원 금액은 들어온 날 환율로 바꾼 값 */}
+        <small>{tx.amount_usd == null ? hhmm(new Date(tx.occurred_at)) : `${usd(Number(tx.amount_usd))}달러 · ${hhmm(new Date(tx.occurred_at))}`}</small>
       </span>
     </button>
   );

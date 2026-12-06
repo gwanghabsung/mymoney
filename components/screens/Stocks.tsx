@@ -5,7 +5,7 @@ import {
   deleteHolding, deleteTrade, saveHolding, saveSettings, saveTrade, useAccounts, useCategories, useDividendGoal,
   useDividendTx, useHoldings, useSettings, useTrades,
 } from "@/lib/data";
-import { dividendCats } from "@/lib/dividend";
+import { divWon, dividendCats } from "@/lib/dividend";
 import { dateKey, josa, onlyDigits, won } from "@/lib/format";
 import { BASE_RATE_DEFAULT, TAX_NORMAL, baseInterestOf } from "@/lib/product";
 import {
@@ -78,7 +78,8 @@ export function Stocks() {
       h,
       matched,
       plan: plannedYear(h, usd),
-      stat: holdingStat(h, matched.reduce((t, r) => t + r.amount, 0), usd),
+      // 달러 배당은 지금 환율로 센다. 평가금액도 지금 환율이라 그래야 배당률이 맞는다
+      stat: holdingStat(h, matched.reduce((t, r) => t + divWon(r, usd), 0), usd),
       tr: tradeStat(tradesBy.get(h.id) ?? []),
     };
   });
